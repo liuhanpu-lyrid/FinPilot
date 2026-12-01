@@ -1,0 +1,7 @@
+date,description,merchant,amount,external_id,kind,refund_reference
+2026-09-01,Valid lunch,Campus Cafe,-85.00,DIRTY1,expense,
+not-a-date,Bad date,Cafe,-10.00,DIRTY2,expense,
+2026-09-02,Too precise,Wellcome,-1.234,DIRTY3,expense,
+2026-09-03,=CMD('harm'),Cafe,-12.00,DIRTY4,expense,
+2026-09-04,Duplicate id,MTR,-15.00,DIRTY1,expense,
+2026-09-05,Move to savings,Bank,500.00,DIRTY5,transfer,

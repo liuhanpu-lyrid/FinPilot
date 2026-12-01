@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { FormEvent, ReactNode } from 'react'
 import { useState } from 'react'
 
+import { MerchantRules } from '../features/rules/MerchantRules.tsx'
 import { ApiError, apiRequest } from '../services/api.ts'
 import type { Account, AccountList, CategoryList, Settings } from '../types/ledger.ts'
 import { centsToDecimal, decimalToCents, formatHkd } from '../utils/money.ts'
@@ -339,6 +340,7 @@ export function SettingsPage(): ReactNode {
           </ul>
         ) : null}
       </section>
+      <MerchantRules categories={categories.data?.items ?? []} />
     </div>
   )
 }

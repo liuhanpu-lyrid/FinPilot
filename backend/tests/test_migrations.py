@@ -28,9 +28,9 @@ def test_alembic_upgrade_head_on_empty_database(tmp_path: Path, monkeypatch) -> 
             row[0]
             for row in connection.execute(text("SELECT name FROM sqlite_master WHERE type = 'table'"))
         }
-    assert version == "0002_ledger"
+    assert version == "0003_imports"
     assert foreign_keys == 1
-    assert {"users", "accounts", "categories", "transactions"} <= tables
+    assert {"users", "accounts", "categories", "transactions", "import_batches", "import_rows", "merchant_rules"} <= tables
     with pytest.raises(IntegrityError):
         with engine.begin() as connection:
             connection.execute(

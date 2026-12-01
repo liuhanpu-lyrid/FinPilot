@@ -95,6 +95,7 @@ class TransactionResponse(ApiModel):
     original_transaction_id: str | None
     transfer_group_id: str | None
     external_id: str | None
+    import_row_id: str | None = None
     source: str
     created_at: datetime
     updated_at: datetime

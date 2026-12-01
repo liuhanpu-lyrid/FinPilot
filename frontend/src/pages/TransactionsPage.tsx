@@ -4,6 +4,7 @@ import { useState } from 'react'
 
 import { ApiError, apiRequest } from '../services/api.ts'
 import type { AccountList, CategoryList, Transaction, TransactionList, Transfer } from '../types/ledger.ts'
+import { ImportWizard } from '../features/import/ImportWizard.tsx'
 import { centsToDecimal, decimalToCents, formatHkd } from '../utils/money.ts'
 
 type Kind = 'income' | 'expense' | 'refund'
@@ -158,7 +159,10 @@ export function TransactionsPage(): ReactNode {
     <div className="space-y-6">
       <section className="rounded-lg border border-slate-200 bg-white p-6">
         <h1 className="text-2xl font-semibold">Transactions</h1>
-        <p className="mt-2 text-sm text-slate-600">CSV import is not implemented yet. Amounts are saved in HKD cents.</p>
+        <div className="mt-4">
+          <ImportWizard />
+        </div>
+        <p className="mt-4 text-sm text-slate-600">Amounts are saved in HKD cents.</p>
         <form className="mt-4 grid gap-3 md:grid-cols-4" onSubmit={submitTransaction}>
           <label className="text-sm">
             Account
