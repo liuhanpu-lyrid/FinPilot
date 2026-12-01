@@ -1,4 +1,5 @@
 import re
+from calendar import monthrange
 from datetime import date, datetime
 
 DATE_PATTERN = re.compile(r"\d{4}-\d{2}-\d{2}$")
@@ -58,6 +59,39 @@ def months_ending(end_month: date, count: int) -> list[date]:
         cursor = previous_month(cursor)
         months.append(cursor)
     return list(reversed(months))
+
+
+def add_months(day: date, months: int) -> date:
+    """Move a date by whole calendar months, clamping to the target month's last day."""
+    if months < 0:
+        raise ValueError("months must be zero or greater")
+    month_index = day.month - 1 + months
+    year = day.year + month_index // 12
+    month = month_index % 12 + 1
+    last_day = monthrange(year, month)[1]
+    return date(year, month, min(day.day, last_day))
+
+
+def remaining_months(as_of: date, deadline: date) -> int:
+    """Count deadline-day anniversaries in (as_of, deadline], clamping short months."""
+    if deadline <= as_of:
+        return 0
+    count = 0
+    cursor = month_of(as_of)
+    end = month_of(deadline)
+    while cursor <= end:
+        anniversary = _clamped_day(cursor.year, cursor.month, deadline.day)
+        if as_of < anniversary <= deadline:
+            count += 1
+        cursor = next_month(cursor)
+    if count == 0:
+        return 1
+    return count
+
+
+def _clamped_day(year: int, month: int, day: int) -> date:
+    last_day = monthrange(year, month)[1]
+    return date(year, month, min(day, last_day))
 
 
 def overlapping_months(start: date, end_exclusive: date) -> list[date]:

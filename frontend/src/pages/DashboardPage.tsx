@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom'
 import { Bar, BarChart, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 
 import { grossExpenseSlices, nextMonthStart, usageLabel } from '../features/dashboard/chartData.ts'
+import { stateLabel } from '../features/goals/display.ts'
 import { apiRequest } from '../services/api.ts'
 import type { DashboardOverview, TrendReport } from '../types/analytics.ts'
 import { formatHkd } from '../utils/money.ts'
@@ -162,6 +163,28 @@ export function DashboardPage(): ReactNode {
                   {alert.category_name}
                 </Link>{' '}
                 {alert.status} · {usageLabel(alert.usage_percent)} · spent {formatHkd(alert.spent_cents)} of {formatHkd(alert.limit_cents)}
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </section>
+
+      <section className="rounded-lg border border-slate-200 bg-white p-6">
+        <h2 className="text-lg font-semibold">Savings goals</h2>
+        {overview.data && overview.data.active_goals.length === 0 ? (
+          <p className="mt-3 text-sm text-slate-600">No savings goals yet.</p>
+        ) : null}
+        {overview.data && overview.data.active_goals.length > 0 ? (
+          <ul className="mt-3 space-y-2 text-sm">
+            {overview.data.active_goals.map((goal) => (
+              <li key={goal.id}>
+                <Link className="underline" to="/budgets">
+                  {goal.name}
+                </Link>{' '}
+                · Status: {stateLabel(goal.state)} · {usageLabel(goal.completion_percent)} · remaining {formatHkd(goal.remaining_cents)}
+                {goal.required_per_month_cents === null
+                  ? ' · No monthly requirement'
+                  : ` · ${formatHkd(goal.required_per_month_cents)} per month`}
               </li>
             ))}
           </ul>
