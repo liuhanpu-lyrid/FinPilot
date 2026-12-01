@@ -2,6 +2,8 @@ import type { ReactNode } from 'react'
 import { Route, Routes } from 'react-router-dom'
 
 import { Shell } from '../components/Shell.tsx'
+import { BudgetsPage } from '../pages/BudgetsPage.tsx'
+import { DashboardPage } from '../pages/DashboardPage.tsx'
 import { PlaceholderPage } from '../pages/PlaceholderPage.tsx'
 import { SettingsPage } from '../pages/SettingsPage.tsx'
 import { TransactionsPage } from '../pages/TransactionsPage.tsx'
@@ -10,25 +12,9 @@ export function App(): ReactNode {
   return (
     <Routes>
       <Route element={<Shell />}>
-        <Route
-          index
-          element={
-            <PlaceholderPage
-              title="Dashboard"
-              description="Financial overview is not implemented yet. The header shows the live result of GET /health."
-            />
-          }
-        />
+        <Route index element={<DashboardPage />} />
         <Route path="transactions" element={<TransactionsPage />} />
-        <Route
-          path="budgets"
-          element={
-            <PlaceholderPage
-              title="Budgets & Goals"
-              description="Budgets, savings goals, and forecasts are not implemented yet."
-            />
-          }
-        />
+        <Route path="budgets" element={<BudgetsPage />} />
         <Route
           path="advisor"
           element={

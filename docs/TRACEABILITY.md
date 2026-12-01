@@ -1,6 +1,6 @@
 # 需求与测试追踪
 
-M0 与 M1 行对应已合并到 `main` 的终验。M2 行对应 2026-12-02 批准前的重跑，`pytest` 为 47 passed，并纳入发布提交 `feat: complete M2 CSV import and transaction classification`。M3A 及之后仍未开始。
+M0 与 M1 行对应已合并到 `main` 的终验。M2 已发布在 `v0.2.0`。M3A 行对应 2026-12-02 的终验，`pytest` 为 60 passed，并纳入发布提交 `feat: complete M3A financial analytics and budget management`。M3B 及之后仍未开始。
 
 | ID | 里程碑 | 状态 |
 |---|---|---|
@@ -25,12 +25,12 @@ M0 与 M1 行对应已合并到 `main` 的终验。M2 行对应 2026-12-02 批�
 | IMP-04 | M2 | 通过 |
 | IMP-05 | M2 | 通过 |
 | IMP-06 | M2 | 通过 |
-| UT-05 | M3A | 未开始 |
-| UT-06 | M3A | 未开始 |
-| FIN-01 | M3A | 未开始 |
-| BUD-01 | M3A | 未开始 |
-| COV-01 | M3A | 未开始 |
-| COV-02 | M3A | 未开始 |
+| UT-05 | M3A | 通过 |
+| UT-06 | M3A | 通过 |
+| FIN-01 | M3A | 通过 |
+| BUD-01 | M3A | 通过 |
+| COV-01 | M3A | 通过 |
+| COV-02 | M3A | 通过 |
 | UT-07 | M3B | 未开始 |
 | UT-08 | M3B | 未开始 |
 | UT-09 | M3B | 未开始 |

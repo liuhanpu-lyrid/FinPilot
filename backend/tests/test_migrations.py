@@ -28,9 +28,19 @@ def test_alembic_upgrade_head_on_empty_database(tmp_path: Path, monkeypatch) -> 
             row[0]
             for row in connection.execute(text("SELECT name FROM sqlite_master WHERE type = 'table'"))
         }
-    assert version == "0003_imports"
+    assert version == "0004_analytics"
     assert foreign_keys == 1
-    assert {"users", "accounts", "categories", "transactions", "import_batches", "import_rows", "merchant_rules"} <= tables
+    assert {
+        "users",
+        "accounts",
+        "categories",
+        "transactions",
+        "import_batches",
+        "import_rows",
+        "merchant_rules",
+        "budgets",
+        "account_month_coverage",
+    } <= tables
     with pytest.raises(IntegrityError):
         with engine.begin() as connection:
             connection.execute(
@@ -40,5 +50,75 @@ def test_alembic_upgrade_head_on_empty_database(tmp_path: Path, monkeypatch) -> 
                     "VALUES ('acct-1', 'missing-user', 'Cash', 'cash', 0, '2026-08-31', 1, '2026-08-31T00:00:00', '2026-08-31T00:00:00')"
                 )
             )
+    engine.dispose()
+    get_settings.cache_clear()
+
+
+def test_upgrade_m2_database_to_0004_preserves_ledger_rows(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    database_path = tmp_path / "m2.db"
+    monkeypatch.setenv("FINPILOT_DATABASE_URL", f"sqlite:///{database_path}")
+    get_settings.cache_clear()
+    engine = create_engine(f"sqlite:///{database_path}")
+    with engine.begin() as connection:
+        connection.execute(text("CREATE TABLE alembic_version (version_num VARCHAR(32) NOT NULL)"))
+        connection.execute(text("INSERT INTO alembic_version (version_num) VALUES ('0003_imports')"))
+        connection.execute(
+            text(
+                "CREATE TABLE users (id VARCHAR(64) PRIMARY KEY, display_name VARCHAR(80) NOT NULL, "
+                "currency VARCHAR(3) NOT NULL, timezone VARCHAR(64) NOT NULL, created_at DATETIME NOT NULL)"
+            )
+        )
+        connection.execute(
+            text(
+                "CREATE TABLE accounts (id VARCHAR(64) PRIMARY KEY, user_id VARCHAR(64) NOT NULL, name VARCHAR(80) NOT NULL, "
+                "type VARCHAR(16) NOT NULL, opening_balance_cents BIGINT NOT NULL, opening_balance_date DATE NOT NULL, "
+                "is_active BOOLEAN NOT NULL, created_at DATETIME NOT NULL, updated_at DATETIME NOT NULL)"
+            )
+        )
+        connection.execute(
+            text(
+                "CREATE TABLE transactions (id VARCHAR(64) PRIMARY KEY, user_id VARCHAR(64) NOT NULL, "
+                "account_id VARCHAR(64) NOT NULL, transacted_on DATE NOT NULL, kind VARCHAR(16) NOT NULL, "
+                "amount_cents BIGINT NOT NULL, description TEXT NOT NULL)"
+            )
+        )
+        connection.execute(
+            text(
+                "INSERT INTO users (id, display_name, currency, timezone, created_at) "
+                "VALUES ('default-user', 'Demo User', 'HKD', 'Asia/Hong_Kong', '2026-01-01T00:00:00')"
+            )
+        )
+        connection.execute(
+            text(
+                "INSERT INTO accounts (id, user_id, name, type, opening_balance_cents, opening_balance_date, "
+                "is_active, created_at, updated_at) VALUES "
+                "('acct-m2', 'default-user', 'Legacy Bank', 'bank', 200000, '2026-08-31', 1, "
+                "'2026-08-31T00:00:00', '2026-08-31T00:00:00')"
+            )
+        )
+        connection.execute(
+            text(
+                "INSERT INTO transactions (id, user_id, account_id, transacted_on, kind, amount_cents, description) "
+                "VALUES ('tx-m2', 'default-user', 'acct-m2', '2026-09-02', 'expense', -35000, 'Legacy lunch')"
+            )
+        )
+    engine.dispose()
+    command.upgrade(Config(str(Path(__file__).resolve().parents[1] / "alembic.ini")), "head")
+    engine = create_engine(f"sqlite:///{database_path}")
+    with engine.connect() as connection:
+        version = connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
+        preserved = connection.execute(
+            text("SELECT amount_cents, description, transacted_on FROM transactions WHERE id = 'tx-m2'")
+        ).one()
+        opening = connection.execute(
+            text("SELECT opening_balance_cents, name FROM accounts WHERE id = 'acct-m2'")
+        ).one()
+        tables = {row[0] for row in connection.execute(text("SELECT name FROM sqlite_master WHERE type = 'table'"))}
+        budget_count = connection.execute(text("SELECT COUNT(*) FROM budgets")).scalar_one()
+    assert version == "0004_analytics"
+    assert preserved == (-35000, "Legacy lunch", "2026-09-02")
+    assert opening == (200000, "Legacy Bank")
+    assert {"budgets", "account_month_coverage"} <= tables
+    assert budget_count == 0
     engine.dispose()
     get_settings.cache_clear()
