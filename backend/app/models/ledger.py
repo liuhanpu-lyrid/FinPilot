@@ -88,6 +88,12 @@ class Transaction(Base):
             unique=True,
             sqlite_where=text("external_id IS NOT NULL"),
         ),
+        Index(
+            "uq_transactions_import_row_id",
+            "import_row_id",
+            unique=True,
+            sqlite_where=text("import_row_id IS NOT NULL"),
+        ),
     )
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
@@ -104,6 +110,7 @@ class Transaction(Base):
     original_transaction_id: Mapped[str | None] = mapped_column(ForeignKey("transactions.id"))
     transfer_group_id: Mapped[str | None] = mapped_column(String(64))
     external_id: Mapped[str | None] = mapped_column(String(120))
+    import_row_id: Mapped[str | None] = mapped_column(ForeignKey("import_rows.id", use_alter=True))
     source: Mapped[str] = mapped_column(String(16), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

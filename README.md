@@ -1,8 +1,8 @@
 # FinPilot AI
 
-面向香港学生和初入职场用户的本地单用户港币账本。当前实现到 M1：健康检查、数据库迁移、账户基准、分类、交易、退款和成对转账。
+面向香港学生和初入职场用户的本地单用户港币账本。当前实现到 M2：健康检查、账户基准、分类、交易、退款、成对转账，以及 CSV 预览导入和商户分类。
 
-界面语言是英文。业务时区是 `Asia/Hong_Kong`，货币是 HKD。没有模型密钥时，已实现的财务功能仍然可用。Dashboard、CSV 导入、预算、储蓄预测和 AI 顾问尚未实现。
+界面语言是英文。业务时区是 `Asia/Hong_Kong`，货币是 HKD。没有模型密钥时，已实现的财务功能仍然可用。Dashboard、预算、储蓄预测和 AI 顾问尚未实现。
 
 ## 环境隔离
 
@@ -52,9 +52,10 @@ cd backend
 ../venv/bin/alembic upgrade head
 ```
 
-前端在仓库根目录执行：
+前端在仓库根目录执行。`./venv/bin/npm` 通过 `env node` 查找 Node.js，因此先把 `./venv/bin` 放进 `PATH`：
 
 ```bash
+export PATH="$PWD/venv/bin:$PATH"
 ./venv/bin/npm --prefix frontend test
 ./venv/bin/npm --prefix frontend run build
 ./venv/bin/npm --prefix frontend run lint
@@ -66,5 +67,17 @@ cd backend
 - Node.js 通过 `nodeenv` 放进 `./venv`，版本固定为 26.14.0。
 - 金额在接口和数据库中是整数港仙。界面把小数金额换成港仙后再提交。
 - 转账必须通过转账接口成对修改或删除。普通交易接口会拒绝单独改动一条转账腿。
-- 设置页可以修订账户期初余额和期初日期。分类可以在接口中新增；页面目前只列出分类。
+- 设置页可以修订账户期初余额和期初日期，也可以新增、编辑、停用和删除商户规则。删除前会要求确认。分类列表在设置页；自定义分类通过 `POST /categories` 创建。
+- Transactions 页可以导入 CSV。预览不入账。非法行默认排除，不会挡住其他有效行。疑似转账必须排除后，再用转账表单手工记账。
+- `POST /api/v1/demo/initialize` 的请求体是 `{"confirm": true}`。账本已有交易时返回 409，不会清空数据。演示流水按当前香港日期生成最近四个已结束自然月，种子是 2026。
+- 固定日期的合成文件是 `backend/data/demo_transactions.csv`，as-of 为 2026-12-01，种子 2026，共 239 条数据行，其中包含同月退款和跨月退款。脏数据样例是 `backend/data/demo_transactions_dirty.csv`。
+- 上传的 CSV 原文不会保存。提交、取消或过期后会删除原始单元格 JSON，保留解析后的金额、日期、描述和不可变提交摘要。
 - 本地 `backend/data/finpilot.db` 被 Git 忽略。不要把真实流水放进仓库。
+
+留给后续里程碑：
+
+- 转账编辑界面。
+- 自定义分类创建界面。
+- 操作系统原生文件选择框的手动验收。
+- 导入性能基准。
+- Starlette TestClient 的依赖警告。当前不为此升级依赖。

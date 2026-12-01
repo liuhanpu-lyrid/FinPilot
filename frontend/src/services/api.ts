@@ -40,11 +40,12 @@ export class ApiError extends Error {
 }
 
 export async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
+  const isFormData = typeof FormData !== 'undefined' && init?.body instanceof FormData
   const response = await fetch(`${apiBaseUrl}${path}`, {
     ...init,
     headers: {
       Accept: 'application/json',
-      ...(init?.body === undefined ? {} : { 'Content-Type': 'application/json' }),
+      ...(init?.body === undefined || isFormData ? {} : { 'Content-Type': 'application/json' }),
       ...init?.headers,
     },
   })

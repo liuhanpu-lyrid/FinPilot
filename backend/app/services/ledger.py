@@ -240,6 +240,10 @@ def create_transaction(
     merchant: str | None,
     category_id: str | None,
     original_transaction_id: str | None,
+    external_id: str | None = None,
+    classification_source: str = "manual",
+    source: str = "manual",
+    import_row_id: str | None = None,
 ) -> Transaction:
     if kind not in POSTED_KINDS:
         raise AppError("VALIDATION_ERROR", "Use the transfer endpoint to create transfers", 400)
@@ -281,6 +285,18 @@ def create_transaction(
             raise AppError("VALIDATION_ERROR", "Only refunds can reference another transaction", 400)
         category = _category_for_kind(session, kind, category_id)
 
+    if external_id:
+        existing_external = session.scalar(
+            select(Transaction.id).where(
+                Transaction.account_id == account.id,
+                Transaction.external_id == external_id,
+            )
+        )
+        if existing_external is not None:
+            raise AppError("CONFLICT", "An external id already exists for this account", 409)
+    if classification_source not in {"manual", "merchant_rule", "builtin_rule", "llm", "unclassified"}:
+        raise AppError("VALIDATION_ERROR", "Unknown classification source", 400)
+
     now = _now(clock)
     transaction = Transaction(
         id=_new_id(),
@@ -292,12 +308,13 @@ def create_transaction(
         merchant=cleaned_merchant,
         description=cleaned_description,
         category_id=category.id,
-        classification_source="manual",
+        classification_source=classification_source,
         review_status=_review_status(category),
         original_transaction_id=original_id,
         transfer_group_id=None,
-        external_id=None,
-        source="manual",
+        external_id=external_id,
+        import_row_id=import_row_id,
+        source=source,
         created_at=now,
         updated_at=now,
     )
