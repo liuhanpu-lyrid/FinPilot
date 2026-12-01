@@ -50,8 +50,21 @@
 - 空临时库 `alembic upgrade head` 到达 `0004_analytics`。另有测试把一份停在 `0003_imports`、含账户和交易的旧库升级到 head，原交易金额、描述和期初余额保持不变，并补上空的 `budgets` 与 `account_month_coverage`。
 - 浏览器在 `http://127.0.0.1:5180` 对临时库 `8020` 验证：空 Dashboard 显示零值和当前余额 as of 2026-12-02，不画空图表。创建 M3A Bank 后确认 2026-11，再记一笔 HK$850 餐饮支出。覆盖退回未确认。Dashboard 切到 2026-11 后显示总支出 HK$850.00、有符号净支出 HK$850.00、结余 -HK$850.00，当前余额 -HK$850.00。Dining 预算 HK$1,000 显示 warning 和 85.00%。类别链接打开带分类和日期的交易列表。
 
-留给后续里程碑的限制仍包括：转账编辑界面、自定义分类创建界面、原生文件选择框手动验收、导入性能基准、Starlette TestClient 警告。储蓄目标、现金流预测和 AI 顾问未开始。
+留给后续里程碑的限制仍包括：转账编辑界面、自定义分类创建界面、原生文件选择框手动验收、导入性能基准、Starlette TestClient 警告。
 
-## M3B–M5
+## M3B 储蓄目标、模拟与现金流预测
 
-未开始。
+状态：2026-12-02 终验通过。发布提交是 `feat: complete M3B savings planning and cash flow forecasting`。计划标签是 `v0.4.0`。
+
+终验结果：
+
+- `backend` 目录 `../venv/bin/pytest`：85 passed，1 条 Starlette `httpx2` 警告，3.45 秒。断言没有失败。
+- `../venv/bin/mypy app`：50 个源文件通过。`../venv/bin/python -m pip check`：`No broken requirements found.`
+- 前端 Vitest：7 个文件、20 项通过。oxlint 退出码 0。`npm run build` 通过，包含 `tsc -b`。Recharts 仍使生产包超过 500 kB，构建本身成功。
+- 空库、停在 `0003_imports` 的旧库和停在 `0004_analytics` 且含交易与预算的旧库都能到 `0005_planning`。旧交易金额、描述、期初余额和预算上限保持不变，两张新表开始时是空的。
+- 既有测试覆盖动态剩余月数、月末和截止日边界、完成与逾期、正负预留、预留不能为负、预留不改账本、多目标合计只比较一次共享能力、负数储蓄能力、0 到 3 个合格月、未确认月不向前补、跨月退款、超限削减拒绝、预测起始月和当前月余额假设、整数港仙舍入，以及模拟不写库。没有为这些口径重复加测试。
+- 浏览器曾在临时库 `http://127.0.0.1:8030` 与 `http://127.0.0.1:5190` 验证演示数据。
+
+## M4–M5
+
+未开始。下一里程碑是 M4 AI Agent。

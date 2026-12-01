@@ -81,6 +81,18 @@ class CoverageNotice(ApiModel):
     applicable_count: int
 
 
+class ActiveGoalSummary(ApiModel):
+    id: str
+    name: str
+    state: Literal["active", "completed", "overdue", "archived"]
+    deadline_on: date
+    target_cents: int
+    allocated_cents: int
+    remaining_cents: int
+    completion_percent: str
+    required_per_month_cents: int | None
+
+
 class DashboardOverview(ApiModel):
     month: str
     currency: Literal["HKD"]
@@ -96,6 +108,7 @@ class DashboardOverview(ApiModel):
     spending_by_category: list[CategorySpend]
     budget_alerts: list[BudgetAlert]
     coverage: CoverageNotice
+    active_goals: list[ActiveGoalSummary]
 
 
 class SpendingItem(ApiModel):

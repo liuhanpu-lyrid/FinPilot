@@ -35,6 +35,22 @@ def ensure_aggregate(value: int) -> int:
     return value
 
 
+def ceil_div(numerator: int, denominator: int) -> int:
+    if numerator < 0:
+        raise ValueError("numerator must be zero or greater")
+    if denominator <= 0:
+        raise ValueError("denominator must be positive")
+    return (numerator + denominator - 1) // denominator
+
+
+def mean_cents(values: list[int]) -> int:
+    if not values:
+        raise ValueError("mean requires at least one value")
+    total = sum(values)
+    mean = (Decimal(total) / Decimal(len(values))).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
+    return ensure_aggregate(int(mean))
+
+
 def usage_percent_text(spent_cents: int, limit_cents: int) -> str:
     if limit_cents <= 0:
         raise ValueError("limit must be positive")

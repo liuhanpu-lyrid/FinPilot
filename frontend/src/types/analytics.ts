@@ -23,6 +23,18 @@ export type CoverageNotice = {
   applicable_count: number
 }
 
+export type ActiveGoalSummary = {
+  id: string
+  name: string
+  state: 'active' | 'completed' | 'overdue' | 'archived'
+  deadline_on: string
+  target_cents: number
+  allocated_cents: number
+  remaining_cents: number
+  completion_percent: string
+  required_per_month_cents: number | null
+}
+
 export type DashboardOverview = {
   month: string
   currency: string
@@ -38,6 +50,7 @@ export type DashboardOverview = {
   spending_by_category: CategorySpend[]
   budget_alerts: BudgetAlert[]
   coverage: CoverageNotice
+  active_goals: ActiveGoalSummary[]
 }
 
 export type TrendReport = {

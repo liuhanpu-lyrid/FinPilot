@@ -2,6 +2,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { FormEvent, ReactNode } from 'react'
 import { useState } from 'react'
 
+import { ForecastPanel } from '../features/goals/ForecastPanel.tsx'
+import { GoalList } from '../features/goals/GoalList.tsx'
+import { SavingsSimulator } from '../features/goals/SavingsSimulator.tsx'
 import { invalidateFinance } from '../features/finance/invalidation.ts'
 import { usageLabel } from '../features/dashboard/chartData.ts'
 import { ApiError, apiRequest } from '../services/api.ts'
@@ -51,7 +54,7 @@ export function BudgetsPage(): ReactNode {
       <section className="rounded-lg border border-slate-200 bg-white p-6">
         <h1 className="text-2xl font-semibold">Budgets</h1>
         <p className="mt-2 text-sm text-slate-600">
-          Spent amounts use non-negative category net expense. Savings goals are not available in this version.
+          Spent amounts use non-negative category net expense. Savings allocations are reservations and do not change this ledger.
         </p>
         <form
           className="mt-4 grid gap-3 md:grid-cols-3"
@@ -154,6 +157,9 @@ export function BudgetsPage(): ReactNode {
           </ul>
         ) : null}
       </section>
+      <GoalList />
+      <SavingsSimulator />
+      <ForecastPanel />
     </div>
   )
 }

@@ -1,56 +1,69 @@
 # FinPilot 开发交接
 
-M3A 已在 2026-12-02 通过终验。本文件随发布提交 `feat: complete M3A financial analytics and budget management` 入库。不要开始 M3B、M4 或 M5，除非用户另行批准。
+M3B 已于 2026-12-02 终验通过。本文件随发布提交 `feat: complete M3B savings planning and cash flow forecasting` 入库。不要开始 M4，除非用户另行批准。
 
 ## 1. 当前里程碑
 
-- 已发布：M0、M1、M2，标签 `v0.2.0`，合并提交 `e517a2c`。
-- M3A 已验收。发布提交信息是 `feat: complete M3A financial analytics and budget management`。计划标签是 `v0.3.0`。
-- 下一里程碑是 M3B：储蓄目标、模拟和历史现金流预测。未开始。
+- 已发布：M0、M1，标签 `v0.1.0`；M2，标签 `v0.2.0`；M3A，标签 `v0.3.0`。
+- M3B 已验收。发布提交信息是 `feat: complete M3B savings planning and cash flow forecasting`。计划标签是 `v0.4.0`。迁移头是 `0005_planning`。
+- 下一里程碑是 M4：只读 AI Agent。未开始。
 - 新会话必须重新执行 `git status` 和 `git log`，不要只依赖本文里的哈希。
 
-## 2. 已采纳口径
+## 2. M4 必须复用的服务
 
-冲突时以 `plan.md` v1.1 为准。
+Agent 不接收数据库会话，也不新增第二套金额计算。工具运行器持有会话，并调用下面这些函数。金额继续是整数港仙，业务日期继续是 `Asia/Hong_Kong`。
 
-- 所选月份只筛选收入、总支出、退款、有符号净支出和结余。当前余额是截至今天香港日期的余额，响应字段是 `balance_scope=current` 和 `balance_as_of`。
-- 转账不进入收入、支出或结余。按账户筛选时单独返回转入和转出。
-- 净支出保持有符号。预算已用金额是 `max(0, 类别净支出)`。80% 和 100% 用整数交叉相乘判断。展示百分比是两位小数字符串，可以四舍五入到与状态不同的数字。
-- 环形图只用总支出。覆盖确认不把未确认月份的 Dashboard 数字改成 0。
-- 账户期初日必须早于该月 1 日，且月份已结束，才能确认。交易日期变化会使新旧月份的确认都失效。修改期初余额或期初日会使该账户已确认月份失效。
-- 预测、储蓄目标和 AI 顾问没有实现。
+| 工具 | 复用 |
+|---|---|
+| `get_financial_snapshot` | `finance.period_totals`、`finance.transfer_flows`、`ledger.list_accounts` |
+| `list_transactions` | `ledger.list_transactions`，最多 100 条 |
+| `summarize_spending` | `finance.category_totals`、`finance.merchant_totals`、`finance.month_slices` |
+| `get_budget_status` | `budgets.list_budgets` |
+| `forecast_cashflow` | `planning.forecast_cashflow` |
+| `simulate_savings_plan` | `planning.simulate_savings`，不得写库 |
+| `get_saved_goal` | `goals.goal_detail` |
+| `list_savings_goals` | `planning.goal_collection` |
+| `list_accounts` | `ledger.list_accounts` |
+| `list_categories` | `ledger.list_categories` |
 
-## 3. 终验结果
+`planning.historical_baseline` 已经包含月份覆盖和有符号结余。预测与模拟不要再写一套汇总。异常检测仍是 P1，不要在 M4 实现。
 
-2026-12-02 执行：
+## 3. 已验收的财务接口
 
-- `backend` 目录 `../venv/bin/pytest`：60 passed，1 条 Starlette `httpx2` 警告，2.43 秒。
-- `mypy app`：45 个源文件通过。`pip check` 无损坏依赖。
-- 前端 Vitest：6 个文件、18 项通过。oxlint 退出码 0。生产构建通过。
-- 空库和一份停在 `0003_imports` 的旧库都能到 `0004_analytics`。旧库中的交易和期初余额在升级后保持不变。
-- 浏览器曾在临时端口验证空 Dashboard、覆盖确认、支出失效、85.00% warning 预算和类别钻取。
+- `GET/POST /goals`，`GET/PATCH /goals/{id}`，`POST /goals/{id}/allocations`，`POST /goals/simulate`
+- `GET /forecasts/cashflow?horizon_months=1..12`
+- Dashboard `active_goals`
 
-## 4. 实现入口
+预留不改交易和账户余额。模拟不保存。
 
+## 4. 终验结果
+
+- `backend` 目录 `../venv/bin/pytest`：85 passed，1 条 Starlette `httpx2` 警告，3.45 秒。
+- `mypy app`：50 个源文件通过。`pip check` 无损坏依赖。
+- 前端 Vitest：7 个文件、20 项通过。oxlint 退出码 0。生产构建通过。
+- `0004_analytics` 升级到 `0005_planning` 后，原交易、期初余额和预算上限保持不变。
+
+## 5. 实现入口
+
+- 目标：[backend/app/services/goals.py](backend/app/services/goals.py)
+- 预测与模拟：[backend/app/services/planning.py](backend/app/services/planning.py)
 - 汇总：[backend/app/services/finance.py](backend/app/services/finance.py)
 - 预算：[backend/app/services/budgets.py](backend/app/services/budgets.py)
+- 账本：[backend/app/services/ledger.py](backend/app/services/ledger.py)
 - 覆盖：[backend/app/services/coverage.py](backend/app/services/coverage.py)
-- 接口：[backend/app/api/v1/analytics.py](backend/app/api/v1/analytics.py)、[budgets.py](backend/app/api/v1/budgets.py)、[coverage.py](backend/app/api/v1/coverage.py)
-- 迁移：[backend/alembic/versions/0004_analytics.py](backend/alembic/versions/0004_analytics.py)
-- 页面：[frontend/src/pages/DashboardPage.tsx](frontend/src/pages/DashboardPage.tsx)、[BudgetsPage.tsx](frontend/src/pages/BudgetsPage.tsx)、[frontend/src/features/monthCoverage/CoveragePanel.tsx](frontend/src/features/monthCoverage/CoveragePanel.tsx)
+- 接口：[backend/app/api/v1/goals.py](backend/app/api/v1/goals.py)、[analytics.py](backend/app/api/v1/analytics.py)
+- 迁移：[backend/alembic/versions/0005_planning.py](backend/alembic/versions/0005_planning.py)
 
-`.cursor/rules/workflow.mdc` 与 `.cursor/rules/project.mdc` 仍然同时生效。月份覆盖组件不放在名为 `coverage/` 的目录里，因为 `.gitignore` 会忽略测试覆盖率目录。
-
-## 5. 仍未做
+## 6. 仍未做
 
 - 转账编辑界面。
 - 自定义分类创建界面。
 - 原生文件选择框的手动验收。
 - 导入性能基准。
 - Starlette TestClient 依赖警告。不要为此升级。
-- M3B 储蓄目标与现金流预测，M4 Agent，M5 集成。
+- M4 Agent，M5 集成。
 
-## 6. 启动
+## 7. 启动
 
 ```bash
 export PATH="$PWD/venv/bin:$PATH"
@@ -58,4 +71,4 @@ export PATH="$PWD/venv/bin:$PATH"
 ./venv/bin/npm --prefix frontend run dev
 ```
 
-`./venv/bin` 必须在 `PATH` 中，因为 npm 通过 `env node` 查找 Node.js。
+`./venv/bin` 必须在 `PATH` 中。本地库如果停在 `0004_analytics`，先在 `backend` 目录执行 `../venv/bin/alembic upgrade head`。

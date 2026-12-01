@@ -8,6 +8,7 @@ from app.core.clock import Clock, get_clock
 from app.core.database import get_session
 from app.core.errors import AppError
 from app.schemas.analytics import (
+    ActiveGoalSummary,
     BudgetAlert,
     CategorySpend,
     CoverageNotice,
@@ -17,6 +18,9 @@ from app.schemas.analytics import (
     TrendMonth,
     TrendReport,
 )
+from app.schemas.planning import CashflowForecast
+from app.services.goals import active_goal_summaries
+from app.services.planning import forecast_cashflow
 from app.services.budgets import list_budgets
 from app.services.coverage import coverage_report
 from app.services.finance import category_totals, full_month_totals, merchant_totals, month_slices, transfer_flows
@@ -99,6 +103,7 @@ def read_overview(
             for item in categories
         ],
         budget_alerts=alerts,
+        active_goals=[ActiveGoalSummary.model_validate(item) for item in active_goal_summaries(session, clock)],
         coverage=CoverageNotice(
             month=month_text,
             month_ended=bool(coverage["month_ended"]),
@@ -202,3 +207,12 @@ def read_trends(
             )
         )
     return TrendReport(end_month=month_key(end), months=months, items=items)
+
+
+@router.get("/forecasts/cashflow", response_model=CashflowForecast)
+def read_cashflow(
+    horizon_months: int = Query(default=6, ge=1, le=12),
+    session: Session = Depends(get_session),
+    clock: Clock = Depends(get_clock),
+) -> CashflowForecast:
+    return CashflowForecast.model_validate(forecast_cashflow(session, clock, horizon_months))
