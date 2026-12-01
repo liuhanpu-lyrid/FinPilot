@@ -1,0 +1,20 @@
+@import 'tailwindcss';
+
+@theme {
+  --color-canvas: #f4f6f8;
+  --color-navy: #0f2744;
+  --color-teal: #0f766e;
+  --color-warning: #92400e;
+  --color-danger: #991b1b;
+}
+
+body {
+  margin: 0;
+  background: var(--color-canvas);
+  color: var(--color-navy);
+  font-family: 'Segoe UI', system-ui, sans-serif;
+}
+
+#root {
+  min-height: 100svh;
+}
