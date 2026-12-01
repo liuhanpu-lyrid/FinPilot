@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from app.core.clock import Clock
 from app.core.errors import AppError
 from app.imports.service import commit_batch, create_preview
+from app.services.coverage import confirm_elapsed_applicable_months
 from app.models.ledger import Transaction
 from app.services.ledger import create_account
 from app.services.seed import DEFAULT_USER_ID
@@ -207,5 +208,6 @@ def initialize_demo(session: Session, clock: Clock, *, confirm: bool) -> dict[st
         },
     )
     summary = commit_batch(session, batch.id, clock, confirm=True)
+    confirm_elapsed_applicable_months(session, clock, account)
     summary["account_id"] = account.id
     return summary

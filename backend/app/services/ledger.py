@@ -1,12 +1,14 @@
 from datetime import date, datetime
 from uuid import uuid4
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import delete, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.clock import Clock
 from app.core.errors import AppError
+from app.models.analytics import AccountMonthCoverage
 from app.models.ledger import Account, Category, Transaction
+from app.services.coverage import invalidate_account, invalidate_dates
 from app.services.finance import account_balance_cents
 from app.services.seed import DEFAULT_USER_ID
 from app.utils.money import MAX_CENTS
@@ -152,6 +154,8 @@ def update_account(
         account.is_active = is_active
     account.updated_at = _now(clock)
     session.flush()
+    if opening_balance_cents is not None or opening_balance_date is not None:
+        invalidate_account(session, account.id)
     return account
 
 
@@ -162,6 +166,7 @@ def delete_account(session: Session, account_id: str) -> None:
     )
     if has_transactions is not None:
         raise AppError("CONFLICT", "Accounts with transactions can be deactivated but not deleted", 409)
+    session.execute(delete(AccountMonthCoverage).where(AccountMonthCoverage.account_id == account.id))
     session.delete(account)
     session.flush()
 
@@ -320,6 +325,7 @@ def create_transaction(
     )
     session.add(transaction)
     session.flush()
+    invalidate_dates(session, transaction.account_id, [transaction.transacted_on])
     return transaction
 
 
@@ -358,6 +364,7 @@ def update_transaction(
         raise AppError("NOT_FOUND", "Transaction was not found", 404)
     if transaction.kind == "transfer":
         raise AppError("CONFLICT", "Transfer legs must be changed through the transfer group", 409)
+    previous_on = transaction.transacted_on
 
     account = _require_account(session, transaction.account_id)
     if transacted_on is not None:
@@ -405,6 +412,13 @@ def update_transaction(
 
     transaction.updated_at = _now(clock)
     session.flush()
+    touched = [previous_on, transaction.transacted_on]
+    if transaction.kind == "expense":
+        refund_days = session.scalars(
+            select(Transaction.transacted_on).where(Transaction.original_transaction_id == transaction.id)
+        ).all()
+        touched.extend(refund_days)
+    invalidate_dates(session, transaction.account_id, touched)
     return transaction
 
 
@@ -420,8 +434,11 @@ def delete_transaction(session: Session, transaction_id: str) -> None:
         )
         if refund is not None:
             raise AppError("CONFLICT", "Delete the linked refunds before deleting this expense", 409)
+    account_id = transaction.account_id
+    transacted_on = transaction.transacted_on
     session.delete(transaction)
     session.flush()
+    invalidate_dates(session, account_id, [transacted_on])
 
 
 def get_transaction(session: Session, transaction_id: str) -> Transaction:
@@ -545,6 +562,8 @@ def create_transfer(
     ]
     session.add_all(legs)
     session.flush()
+    invalidate_dates(session, source.id, [transacted_on])
+    invalidate_dates(session, destination.id, [transacted_on])
     return legs
 
 
@@ -578,6 +597,7 @@ def update_transfer(
     description: str | None = None,
 ) -> list[Transaction]:
     legs = _transfer_legs(session, group_id)
+    previous_days = [leg.transacted_on for leg in legs]
     outgoing = next(leg for leg in legs if leg.amount_cents < 0)
     incoming = next(leg for leg in legs if leg.amount_cents > 0)
     next_date = transacted_on or outgoing.transacted_on
@@ -598,11 +618,16 @@ def update_transfer(
     outgoing.amount_cents = -next_amount
     incoming.amount_cents = next_amount
     session.flush()
+    invalidate_dates(session, outgoing.account_id, [*previous_days, next_date])
+    invalidate_dates(session, incoming.account_id, [*previous_days, next_date])
     return _transfer_legs(session, group_id)
 
 
 def delete_transfer(session: Session, group_id: str) -> None:
     legs = _transfer_legs(session, group_id)
+    touched = [(leg.account_id, leg.transacted_on) for leg in legs]
     for leg in legs:
         session.delete(leg)
     session.flush()
+    for account_id, transacted_on in touched:
+        invalidate_dates(session, account_id, [transacted_on])

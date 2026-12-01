@@ -37,6 +37,21 @@
 - 导入性能基准还没有测量。不能报告 1,000 行预览耗时。
 - Starlette TestClient 仍警告将来需要 `httpx2`。这不是升级依赖的理由。
 
-## M3A–M5
+## M3A Dashboard、预算与月份覆盖
+
+状态：2026-12-02 验收通过，并纳入发布提交 `feat: complete M3A financial analytics and budget management`。
+
+执行结果：
+
+- `backend` 目录 `../venv/bin/pytest`：60 passed，1 条 Starlette `httpx2` 警告，2.43 秒。断言没有失败。
+- `../venv/bin/mypy app`：45 个源文件通过。
+- `../venv/bin/python -m pip check`：`No broken requirements found.`
+- 前端 Vitest：6 个文件、18 项通过。oxlint 退出码 0。`npm run build` 通过，包含 `tsc -b`。Recharts 使生产包超过 500 kB，Vite 给出分块提示，构建本身成功。
+- 空临时库 `alembic upgrade head` 到达 `0004_analytics`。另有测试把一份停在 `0003_imports`、含账户和交易的旧库升级到 head，原交易金额、描述和期初余额保持不变，并补上空的 `budgets` 与 `account_month_coverage`。
+- 浏览器在 `http://127.0.0.1:5180` 对临时库 `8020` 验证：空 Dashboard 显示零值和当前余额 as of 2026-12-02，不画空图表。创建 M3A Bank 后确认 2026-11，再记一笔 HK$850 餐饮支出。覆盖退回未确认。Dashboard 切到 2026-11 后显示总支出 HK$850.00、有符号净支出 HK$850.00、结余 -HK$850.00，当前余额 -HK$850.00。Dining 预算 HK$1,000 显示 warning 和 85.00%。类别链接打开带分类和日期的交易列表。
+
+留给后续里程碑的限制仍包括：转账编辑界面、自定义分类创建界面、原生文件选择框手动验收、导入性能基准、Starlette TestClient 警告。储蓄目标、现金流预测和 AI 顾问未开始。
+
+## M3B–M5
 
 未开始。

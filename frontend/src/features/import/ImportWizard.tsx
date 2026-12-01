@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { FormEvent, ReactNode } from 'react'
 import { useState } from 'react'
 
+import { invalidateFinance } from '../finance/invalidation.ts'
 import { ApiError, apiRequest } from '../../services/api.ts'
 import type { AccountList, CategoryList } from '../../types/ledger.ts'
 import type { CommitSummary, ImportBatch } from '../../types/imports.ts'
@@ -125,8 +126,7 @@ export function ImportWizard(): ReactNode {
       setSummary(result)
       setStep('result')
       setError(null)
-      await queryClient.invalidateQueries({ queryKey: ['transactions'] })
-      await queryClient.invalidateQueries({ queryKey: ['accounts'] })
+      await invalidateFinance(queryClient)
     },
     onError: (reason: unknown) => setError(reason instanceof ApiError ? reason.message : 'Commit failed'),
   })

@@ -1,7 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { FormEvent, ReactNode } from 'react'
 import { useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 
+import { invalidateFinance } from '../features/finance/invalidation.ts'
 import { ApiError, apiRequest } from '../services/api.ts'
 import type { AccountList, CategoryList, Transaction, TransactionList, Transfer } from '../types/ledger.ts'
 import { ImportWizard } from '../features/import/ImportWizard.tsx'
@@ -19,17 +21,24 @@ export function TransactionsPage(): ReactNode {
     queryKey: ['categories'],
     queryFn: () => apiRequest<CategoryList>('/api/v1/categories'),
   })
+  const [searchParams, setSearchParams] = useSearchParams()
   const [accountId, setAccountId] = useState('')
   const [kindFilter, setKindFilter] = useState('')
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(1)
+  const categoryFilter = searchParams.get('category_id') ?? ''
+  const startDate = searchParams.get('start_date') ?? ''
+  const endDate = searchParams.get('end_date') ?? ''
   const transactions = useQuery({
-    queryKey: ['transactions', page, accountId, kindFilter, search],
+    queryKey: ['transactions', page, accountId, kindFilter, search, categoryFilter, startDate, endDate],
     queryFn: () => {
       const params = new URLSearchParams({ page: String(page), page_size: '20', sort: 'transacted_on', direction: 'desc' })
       if (accountId) params.set('account_id', accountId)
       if (kindFilter) params.set('kind', kindFilter)
       if (search.trim()) params.set('q', search.trim())
+      if (categoryFilter) params.set('category_id', categoryFilter)
+      if (startDate) params.set('start_date', startDate)
+      if (endDate) params.set('end_date', endDate)
       return apiRequest<TransactionList>(`/api/v1/transactions?${params.toString()}`)
     },
   })
@@ -53,8 +62,15 @@ export function TransactionsPage(): ReactNode {
   const [transferDescription, setTransferDescription] = useState('Internal transfer')
 
   const refreshLedger = async (): Promise<void> => {
-    await queryClient.invalidateQueries({ queryKey: ['transactions'] })
-    await queryClient.invalidateQueries({ queryKey: ['accounts'] })
+    await invalidateFinance(queryClient)
+  }
+
+  function setDrilldown(key: 'category_id' | 'start_date' | 'end_date', value: string): void {
+    const next = new URLSearchParams(searchParams)
+    if (value) next.set(key, value)
+    else next.delete(key)
+    setSearchParams(next)
+    setPage(1)
   }
 
   const saveTransaction = useMutation({
@@ -283,6 +299,23 @@ export function TransactionsPage(): ReactNode {
               <option value="">All accounts</option>
               {accounts.data?.accounts.map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}
             </select>
+          </label>
+          <label className="text-sm">
+            Category filter
+            <select className="mt-1 w-full rounded border border-slate-300 px-3 py-2" value={categoryFilter} onChange={(event) => setDrilldown('category_id', event.target.value)}>
+              <option value="">All categories</option>
+              {categories.data?.items.map((category) => (
+                <option key={category.id} value={category.id}>{category.name} ({category.direction})</option>
+              ))}
+            </select>
+          </label>
+          <label className="text-sm">
+            From
+            <input className="mt-1 w-full rounded border border-slate-300 px-3 py-2" type="date" value={startDate} onChange={(event) => setDrilldown('start_date', event.target.value)} />
+          </label>
+          <label className="text-sm">
+            Until
+            <input className="mt-1 w-full rounded border border-slate-300 px-3 py-2" type="date" value={endDate} onChange={(event) => setDrilldown('end_date', event.target.value)} />
           </label>
           <label className="text-sm">
             Kind filter

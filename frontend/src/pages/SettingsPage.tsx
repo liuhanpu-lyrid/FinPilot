@@ -3,6 +3,8 @@ import type { FormEvent, ReactNode } from 'react'
 import { useState } from 'react'
 
 import { MerchantRules } from '../features/rules/MerchantRules.tsx'
+import { CoveragePanel } from '../features/monthCoverage/CoveragePanel.tsx'
+import { invalidateFinance } from '../features/finance/invalidation.ts'
 import { ApiError, apiRequest } from '../services/api.ts'
 import type { Account, AccountList, CategoryList, Settings } from '../types/ledger.ts'
 import { centsToDecimal, decimalToCents, formatHkd } from '../utils/money.ts'
@@ -118,7 +120,7 @@ export function SettingsPage(): ReactNode {
     onSuccess: async () => {
       setMessage('Account saved.')
       setError(null)
-      await queryClient.invalidateQueries({ queryKey: ['accounts'] })
+      await invalidateFinance(queryClient)
     },
     onError: (reason: unknown) => {
       setMessage(null)
@@ -133,7 +135,7 @@ export function SettingsPage(): ReactNode {
         body: JSON.stringify({ is_active: input.isActive }),
       }),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['accounts'] })
+      await invalidateFinance(queryClient)
     },
   })
 
@@ -142,7 +144,7 @@ export function SettingsPage(): ReactNode {
     onSuccess: async () => {
       setMessage('Account deleted.')
       setError(null)
-      await queryClient.invalidateQueries({ queryKey: ['accounts'] })
+      await invalidateFinance(queryClient)
     },
     onError: (reason: unknown) => {
       setMessage(null)
@@ -288,7 +290,7 @@ export function SettingsPage(): ReactNode {
                     onSaved={async (saved) => {
                       setMessage(saved)
                       setError(null)
-                      await queryClient.invalidateQueries({ queryKey: ['accounts'] })
+                      await invalidateFinance(queryClient)
                     }}
                     onError={(savedError) => {
                       setMessage(null)
@@ -340,6 +342,7 @@ export function SettingsPage(): ReactNode {
           </ul>
         ) : null}
       </section>
+      <CoveragePanel />
       <MerchantRules categories={categories.data?.items ?? []} />
     </div>
   )
