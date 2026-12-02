@@ -1,5 +1,6 @@
 from fastapi import APIRouter
 
+from app.api.v1.agent import router as agent_router
 from app.api.v1.analytics import router as analytics_router
 from app.api.v1.budgets import router as budgets_router
 from app.api.v1.coverage import router as coverage_router
@@ -16,3 +17,4 @@ router.include_router(budgets_router)
 router.include_router(coverage_router)
 router.include_router(goals_router)
 router.include_router(analytics_router)
+router.include_router(agent_router)

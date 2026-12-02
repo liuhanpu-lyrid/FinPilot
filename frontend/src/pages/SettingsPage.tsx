@@ -189,6 +189,18 @@ export function SettingsPage(): ReactNode {
               <dd>{settings.data.model_configured ? 'True' : 'False'}</dd>
             </div>
             <div>
+              <dt className="text-slate-500">Model availability</dt>
+              <dd>{settings.data.model_availability === 'configured' ? 'Configured' : 'Not configured'}</dd>
+            </div>
+            <div>
+              <dt className="text-slate-500">Model provider</dt>
+              <dd>{settings.data.llm_provider}</dd>
+            </div>
+            <div>
+              <dt className="text-slate-500">Model name</dt>
+              <dd>{settings.data.llm_model}</dd>
+            </div>
+            <div>
               <dt className="text-slate-500">Tracked balance</dt>
               <dd>
                 {accounts.data

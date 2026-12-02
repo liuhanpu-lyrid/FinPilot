@@ -552,9 +552,9 @@ def test_upgrade_existing_m1_database_adds_imports_and_uncategorized(tmp_path, m
             text("SELECT 1 FROM categories WHERE name = 'Uncategorized' AND direction = 'expense'")
         ).first()
         tables = {row[0] for row in connection.execute(text("SELECT name FROM sqlite_master WHERE type = 'table'"))}
-    assert version == "0005_planning"
+    assert version == "0006_agent"
     assert "import_row_id" in columns
     assert income is not None and expense is not None
-    assert {"import_batches", "import_rows", "merchant_rules"} <= tables
+    assert {"import_batches", "import_rows", "merchant_rules", "agent_sessions"} <= tables
     get_settings.cache_clear()
     reset_engine()

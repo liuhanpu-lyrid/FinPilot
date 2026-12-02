@@ -28,7 +28,7 @@ def test_alembic_upgrade_head_on_empty_database(tmp_path: Path, monkeypatch) -> 
             row[0]
             for row in connection.execute(text("SELECT name FROM sqlite_master WHERE type = 'table'"))
         }
-    assert version == "0005_planning"
+    assert version == "0006_agent"
     assert foreign_keys == 1
     assert {
         "users",
@@ -42,6 +42,10 @@ def test_alembic_upgrade_head_on_empty_database(tmp_path: Path, monkeypatch) -> 
         "account_month_coverage",
         "savings_goals",
         "goal_allocations",
+        "agent_sessions",
+        "agent_messages",
+        "agent_runs",
+        "agent_tool_calls",
     } <= tables
     with pytest.raises(IntegrityError):
         with engine.begin() as connection:
@@ -117,7 +121,7 @@ def test_upgrade_m2_database_to_0004_preserves_ledger_rows(tmp_path: Path, monke
         ).one()
         tables = {row[0] for row in connection.execute(text("SELECT name FROM sqlite_master WHERE type = 'table'"))}
         budget_count = connection.execute(text("SELECT COUNT(*) FROM budgets")).scalar_one()
-    assert version == "0005_planning"
+    assert version == "0006_agent"
     assert preserved == (-35000, "Legacy lunch", "2026-09-02")
     assert opening == (200000, "Legacy Bank")
     assert {"budgets", "account_month_coverage", "savings_goals", "goal_allocations"} <= tables
@@ -201,12 +205,14 @@ def test_upgrade_m3a_database_to_0005_preserves_budget_and_ledger(tmp_path: Path
         budget = connection.execute(text("SELECT limit_cents, month FROM budgets WHERE id = 'budget-m3a'")).one()
         goal_count = connection.execute(text("SELECT COUNT(*) FROM savings_goals")).scalar_one()
         allocation_count = connection.execute(text("SELECT COUNT(*) FROM goal_allocations")).scalar_one()
-    assert version == "0005_planning"
+        agent_sessions = connection.execute(text("SELECT COUNT(*) FROM agent_sessions")).scalar_one()
+    assert version == "0006_agent"
     assert preserved == (-12500, "Legacy fare")
     assert opening == (80000,)
     assert budget == (100000, "2026-10")
     assert goal_count == 0
     assert allocation_count == 0
+    assert agent_sessions == 0
     with pytest.raises(IntegrityError):
         with engine.begin() as connection:
             connection.execute(
@@ -217,5 +223,53 @@ def test_upgrade_m3a_database_to_0005_preserves_budget_and_ledger(tmp_path: Path
                     "'2026-12-01', '2026-12-01T00:00:00', '2026-12-01T00:00:00')"
                 )
             )
+    engine.dispose()
+    get_settings.cache_clear()
+
+
+def test_upgrade_0005_to_0006_preserves_goals_and_starts_agent_tables_empty(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    database_path = tmp_path / "m3b.db"
+    monkeypatch.setenv("FINPILOT_DATABASE_URL", f"sqlite:///{database_path}")
+    get_settings.cache_clear()
+    config = Config(str(Path(__file__).resolve().parents[1] / "alembic.ini"))
+    command.upgrade(config, "0005_planning")
+    engine = create_engine(f"sqlite:///{database_path}")
+    configure_sqlite(engine)
+    with engine.begin() as connection:
+        connection.execute(
+            text(
+                "INSERT INTO users (id, display_name, currency, timezone, created_at) "
+                "VALUES ('default-user', 'Demo User', 'HKD', 'Asia/Hong_Kong', '2026-12-02T00:00:00')"
+            )
+        )
+        connection.execute(
+            text(
+                "INSERT INTO savings_goals (id, user_id, name, target_cents, initial_allocated_cents, "
+                "duration_months, deadline_on, status, created_on, created_at, updated_at) "
+                "VALUES ('goal-keep', 'default-user', 'Kept', 2000000, 0, 6, '2027-06-02', 'active', "
+                "'2026-12-02', '2026-12-02T00:00:00', '2026-12-02T00:00:00')"
+            )
+        )
+    engine.dispose()
+    command.upgrade(config, "head")
+    engine = create_engine(f"sqlite:///{database_path}")
+    configure_sqlite(engine)
+    with engine.connect() as connection:
+        version = connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
+        goal = connection.execute(text("SELECT name, target_cents FROM savings_goals WHERE id = 'goal-keep'")).one()
+        counts = {
+            name: connection.execute(text(f"SELECT COUNT(*) FROM {name}")).scalar_one()
+            for name in ("agent_sessions", "agent_messages", "agent_runs", "agent_tool_calls")
+        }
+    assert version == "0006_agent"
+    assert goal == ("Kept", 2000000)
+    assert counts == {
+        "agent_sessions": 0,
+        "agent_messages": 0,
+        "agent_runs": 0,
+        "agent_tool_calls": 0,
+    }
     engine.dispose()
     get_settings.cache_clear()

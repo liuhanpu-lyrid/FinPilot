@@ -260,6 +260,8 @@ coverage/
 # Local financial data
 backend/uploads/
 backend/data/private/
+backend/data/agent_benchmark_report.json
+backend/data/provider_diagnostic.json
 
 # Testing
 playwright-report/
