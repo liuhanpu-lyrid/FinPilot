@@ -64,12 +64,16 @@ def _transfer_response(legs: list[Transaction]) -> TransferResponse:
 
 @router.get("/settings", response_model=SettingsResponse)
 def read_settings(session: Session = Depends(get_session)) -> SettingsResponse:
+    settings = get_settings()
     user = ensure_reference_data(session)
     return SettingsResponse(
         display_name=user.display_name,
         currency=user.currency,
         timezone=user.timezone,
-        model_configured=get_settings().model_configured,
+        model_configured=settings.model_configured,
+        model_availability=settings.llm_availability(),
+        llm_provider=settings.llm_provider,
+        llm_model=settings.llm_model,
     )
 
 

@@ -15,6 +15,9 @@ class SettingsResponse(ApiModel):
     currency: str
     timezone: str
     model_configured: bool
+    model_availability: Literal["not_configured", "configured"]
+    llm_provider: str
+    llm_model: str
 
 
 class AccountCreate(ApiModel):

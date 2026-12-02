@@ -1,11 +1,13 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from datetime import datetime, timezone
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from app.api.v1.router import router as api_router
+from app.core.clock import FixedClock, set_clock
 from app.core.config import get_settings
 from app.core.database import get_session_factory
 from app.core.errors import register_exception_handlers
@@ -13,8 +15,20 @@ from app.core.logging import configure_logging
 from app.services.seed import ensure_reference_data
 
 
+def apply_test_clock() -> None:
+    settings = get_settings()
+    if settings.env != "test":
+        return
+    raw = settings.fixed_today.strip()
+    if not raw:
+        return
+    year_text, month_text, day_text = raw.split("-")
+    set_clock(FixedClock(datetime(int(year_text), int(month_text), int(day_text), 4, 0, tzinfo=timezone.utc)))
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    apply_test_clock()
     session = get_session_factory()()
     try:
         ensure_reference_data(session)

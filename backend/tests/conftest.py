@@ -6,6 +6,7 @@ from alembic import command
 from alembic.config import Config
 from fastapi.testclient import TestClient
 
+from app.agent.factory import set_provider_override
 from app.core.clock import Clock, set_clock
 from app.core.config import get_settings
 from app.core.database import reset_engine
@@ -23,12 +24,21 @@ def database_url(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[st
     monkeypatch.setenv("FINPILOT_DATABASE_URL", url)
     monkeypatch.setenv("FINPILOT_ENV", "test")
     monkeypatch.setenv("FINPILOT_ALLOWED_HOSTS", "localhost,127.0.0.1,testserver")
+    monkeypatch.setenv("FINPILOT_LLM_PROVIDER", "deepseek")
+    monkeypatch.setenv("FINPILOT_LLM_BASE_URL", "https://api.deepseek.com")
+    monkeypatch.setenv("FINPILOT_LLM_API_KEY", "")
+    monkeypatch.setenv("FINPILOT_LLM_MODEL", "deepseek-flash")
+    monkeypatch.setenv("FINPILOT_LLM_TIMEOUT_SECONDS", "30")
+    monkeypatch.setenv("FINPILOT_LLM_MAX_RETRIES", "1")
+    monkeypatch.setenv("FINPILOT_LLM_THINKING", "disabled")
     get_settings.cache_clear()
     reset_engine()
+    set_provider_override(None)
     upgrade_head()
     yield url
     reset_engine()
     get_settings.cache_clear()
+    set_provider_override(None)
     set_clock(Clock())
 
 

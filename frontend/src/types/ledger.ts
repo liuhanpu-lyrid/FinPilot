@@ -3,6 +3,9 @@ export type Settings = {
   currency: string
   timezone: string
   model_configured: boolean
+  model_availability: 'not_configured' | 'configured'
+  llm_provider: string
+  llm_model: string
 }
 
 export type Account = {
