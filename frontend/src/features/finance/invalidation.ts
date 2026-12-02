@@ -3,6 +3,7 @@ import type { QueryClient } from '@tanstack/react-query'
 export const FINANCE_QUERY_KEYS = [
   'transactions',
   'accounts',
+  'categories',
   'dashboard',
   'analytics',
   'budgets',

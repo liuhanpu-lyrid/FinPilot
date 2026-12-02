@@ -159,4 +159,37 @@ Q20 的结构化证据与夹具算术一致：三个已确认月的平均结余�
 
 ## M5
 
-未开始。下一里程碑是 M5 集成。M4 发布不包含 E2E-01 的完整链路，真实模型浏览器冒烟也没有执行。发布提交信息是 `feat: complete M4 AI financial agent and automated evaluation`，标签是 `v0.5.0`。
+状态：v1.0.0 发布检查点。实现从 `main` 的 `e0609e52` 拉出。迁移头仍是 `0006_agent`，这次发布没有新迁移。
+
+2026-12-02 在仓库根目录执行 `./scripts/test_all.sh`，退出码 0：pytest 148 passed，1 条 Starlette `httpx2` 警告，4.88 秒；mypy 77 个源文件；Vitest 24 项；oxlint 通过；生产构建通过；Playwright 9 passed，21.5 秒。没有调用付费模型。
+
+已完成：
+
+- 转账编辑调用 `GET/PATCH /api/v1/transfers/{group_id}`。账户对不能改。
+- 设置页可以 `POST /api/v1/categories`。
+- E2E-01 在临时库跑通导入、Dashboard、预算、目标、确定性顾问、编辑、转账、重启和缺密钥。
+- 1,000 行预览 0.5049 秒。200 行和 1,000 行 Dashboard 分别是 0.0092 秒和 0.0080 秒。机器是 macOS-27.2.1-arm64。
+- 图表拆到独立 chunk。入口 gzip 102.62 kB，图表 gzip 133.66 kB。这次构建没有 500 kB 单包警告。
+- CI 工作流是 `.github/workflows/ci.yml`，不配置密钥。
+- 证据回退有原因码。名称和金额错配会回退。联合目标摘要会写出缺口。历史 `initial` 和 `post-fix` 没有重写。
+- holdout 24 题已冻结，SHA-256 `cc182b083bf734aecad09580d37ccdc0edab624bbb2b620ce5981ccf740dec9b`。
+- `./scripts/verify_clean_install.sh` 在当前源码上退出码 0，空库到达 `0006_agent`。这次终验没有重跑干净安装。
+
+## M5 终验
+
+状态：2026-12-02 的本地验收、冻结 holdout 对照和真实模型冒烟已完成。看到结果后没有改题，也没有改评分规则。v1.0.0 没有再发起付费请求。
+
+2026-12-02 23 时后在仓库根目录执行 `./scripts/test_all.sh`。脚本本身的步骤全部通过。pytest 154 passed，1 条 Starlette `httpx2` 警告，4.81 秒；mypy 77 个源文件；Vitest 24 项；oxlint 通过；生产构建通过；Playwright 确定性项目 9 passed，21.3 秒。原来的 `127.0.0.1:8000` 和 `127.0.0.1:5173` 仍返回 200。
+
+同一晚的四组对照使用临时库和 `deepseek-flash`，126 次请求，估算上限 0.08933820 美元，`billed_cost_usd` 为空。真实模型冒烟 1 项通过。题集哈希与冻结值一致，M4 历史基准没有改写。分数、分母和限制见 `docs/evaluation/COMPARATIVE.md`。看到结果后没有改题或改评分规则。
+
+## v1.0.0 发布回归
+
+2026-12-03 在仓库根目录执行 `./scripts/test_all.sh`，退出码 0。没有调用付费模型。`backend/data/finpilot.db` 大小仍是 282624 字节，修改时间未变。原来的 `127.0.0.1:8000` 进程 18439 和 `127.0.0.1:5173` 进程 14326 仍在监听，两个地址都返回 200。脚本创建的临时 PID 目录已经删除。Playwright 栈目录里的临时数据库没有留下。`workflow.spec.ts` 另建的 CSV 目录还在，里面只有 99 字节的 `workflow.csv`。pytest 把最近一次临时库留在系统临时目录，那些库不是本机账本。
+
+- pytest：154 passed，1 条 Starlette `httpx2` 警告，4.72 秒。断言没有失败。
+- mypy：77 个源文件通过。
+- Vitest：9 个文件、24 项通过。oxlint 通过。生产构建通过。入口包 `index-DUBvFqfQ.js` 344.10 kB，gzip 102.62 kB。图表包 `charts-DAMLfLrY.js` 475.16 kB，gzip 133.66 kB。
+- Playwright 确定性项目：9 passed，21.4 秒。
+
+发布前再次核对：holdout SHA-256 仍是 `cc182b083bf734aecad09580d37ccdc0edab624bbb2b620ce5981ccf740dec9b`。`backend/app/agent/comparative.py` 的 SHA-256 仍是 `f5624093bf734abf572159db8e70d608029aeb8c9518ff99339546c6a8a7f09a`。M4 的 `initial/`、`post-fix/`、`initial-rescored/`、`post-fix-rescored/` 和 `comparison.md` 相对 `e0609e52` 没有差异。干净安装没有在这次回归里重跑。上一次 `./scripts/verify_clean_install.sh` 在包含 holdout 测试的源码上退出码 0，空库到达 `0006_agent`。

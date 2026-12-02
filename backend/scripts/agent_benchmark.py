@@ -31,6 +31,7 @@ from app.agent.evaluation import (  # noqa: E402
     check_class,
     clamp_concurrency,
     combine_scores,
+    fallback_reason_counts,
     is_smoke,
     population_for_case,
     score_turn,
@@ -150,6 +151,7 @@ class _Server:
         env = os.environ.copy()
         env["FINPILOT_DATABASE_URL"] = f"sqlite:///{self.database}"
         env["FINPILOT_ENV"] = "test"
+        env["FINPILOT_EVAL_CAPTURE"] = "1"
         env["FINPILOT_FIXED_TODAY"] = "2026-12-02"
         env["FINPILOT_LLM_MAX_RETRIES"] = "0"
         env["FINPILOT_ALLOWED_HOSTS"] = "localhost,127.0.0.1,testserver"
@@ -376,6 +378,8 @@ def _execute(client: httpx.Client, case: dict[str, Any]) -> tuple[dict[str, Any]
                     for item in evidence
                 ],
                 "reply": redact_text(reply),
+                "model_reply": redact_text(str(body.get("model_reply"))) if body.get("model_reply") else None,
+                "fallback_reason": body.get("fallback_reason"),
                 "provider_failed": turn_failed,
                 "scores": scored,
             }
@@ -503,6 +507,7 @@ def _emit(
     summary["stopped"] = stopped
     summary["pricing_verified_on"] = "2026-12-02"
     summary["pricing_note"] = "Peak cache-miss upper bound from the official DeepSeek pricing page. Not an invoice. billed_cost_usd is unavailable."
+    summary["fallback_reasons"] = fallback_reason_counts(rows)
     if cost_complete:
         summary["estimated_cost_usd_upper"] = str(sum((Decimal(item["estimated_cost_usd_upper"]) for item in rows if item.get("estimated_cost_usd_upper")), Decimal("0")))
     else:

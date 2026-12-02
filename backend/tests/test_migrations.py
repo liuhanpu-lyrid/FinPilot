@@ -273,3 +273,60 @@ def test_upgrade_0005_to_0006_preserves_goals_and_starts_agent_tables_empty(
     }
     engine.dispose()
     get_settings.cache_clear()
+
+
+def test_upgrade_0002_to_0006_preserves_transaction_amount(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    database_path = tmp_path / "m1.db"
+    monkeypatch.setenv("FINPILOT_DATABASE_URL", f"sqlite:///{database_path}")
+    get_settings.cache_clear()
+    config = Config(str(Path(__file__).resolve().parents[1] / "alembic.ini"))
+    command.upgrade(config, "0002_ledger")
+    engine = create_engine(f"sqlite:///{database_path}")
+    configure_sqlite(engine)
+    with engine.begin() as connection:
+        connection.execute(
+            text(
+                "INSERT INTO users (id, display_name, currency, timezone, created_at) "
+                "VALUES ('default-user', 'Demo User', 'HKD', 'Asia/Hong_Kong', '2026-08-31T00:00:00')"
+            )
+        )
+        connection.execute(
+            text(
+                "INSERT INTO categories (id, user_id, name, direction, is_system, is_active) "
+                "VALUES ('cat-m1', 'default-user', 'Transport', 'expense', 0, 1)"
+            )
+        )
+        connection.execute(
+            text(
+                "INSERT INTO accounts (id, user_id, name, type, opening_balance_cents, opening_balance_date, "
+                "is_active, created_at, updated_at) VALUES "
+                "('acct-m1', 'default-user', 'Legacy Cash', 'cash', 50000, '2026-08-31', 1, "
+                "'2026-08-31T00:00:00', '2026-08-31T00:00:00')"
+            )
+        )
+        connection.execute(
+            text(
+                "INSERT INTO transactions (id, user_id, account_id, transacted_on, kind, amount_cents, "
+                "description, category_id, classification_source, review_status, source, created_at, updated_at) "
+                "VALUES ('tx-m1', 'default-user', 'acct-m1', '2026-09-02', 'expense', -4800, "
+                "'Legacy bus', 'cat-m1', 'manual', 'confirmed', 'manual', "
+                "'2026-09-02T00:00:00', '2026-09-02T00:00:00')"
+            )
+        )
+    engine.dispose()
+    command.upgrade(config, "head")
+    engine = create_engine(f"sqlite:///{database_path}")
+    configure_sqlite(engine)
+    with engine.connect() as connection:
+        version = connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
+        preserved = connection.execute(
+            text("SELECT amount_cents, description FROM transactions WHERE id = 'tx-m1'")
+        ).one()
+        opening = connection.execute(text("SELECT opening_balance_cents FROM accounts WHERE id = 'acct-m1'")).scalar_one()
+        agent_sessions = connection.execute(text("SELECT COUNT(*) FROM agent_sessions")).scalar_one()
+    assert version == "0006_agent"
+    assert preserved == (-4800, "Legacy bus")
+    assert opening == 50000
+    assert agent_sessions == 0
+    engine.dispose()
+    get_settings.cache_clear()

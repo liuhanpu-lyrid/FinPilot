@@ -3,6 +3,7 @@ import type { FormEvent, ReactNode } from 'react'
 import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 
+import { ConfirmDialog } from '../components/ui/ConfirmDialog.tsx'
 import { invalidateFinance } from '../features/finance/invalidation.ts'
 import { ApiError, apiRequest } from '../services/api.ts'
 import type { AccountList, CategoryList, Transaction, TransactionList, Transfer } from '../types/ledger.ts'
@@ -60,6 +61,8 @@ export function TransactionsPage(): ReactNode {
   const [transferDate, setTransferDate] = useState('')
   const [transferAmount, setTransferAmount] = useState('')
   const [transferDescription, setTransferDescription] = useState('Internal transfer')
+  const [editingTransferGroupId, setEditingTransferGroupId] = useState<string | null>(null)
+  const [pendingDelete, setPendingDelete] = useState<Transaction | null>(null)
 
   const refreshLedger = async (): Promise<void> => {
     await invalidateFinance(queryClient)
@@ -135,21 +138,33 @@ export function TransactionsPage(): ReactNode {
   })
 
   const saveTransfer = useMutation({
-    mutationFn: () =>
-      apiRequest<Transfer>('/api/v1/transfers', {
+    mutationFn: () => {
+      const amountCents = Math.abs(decimalToCents(transferAmount))
+      const changes = {
+        transacted_on: transferDate,
+        amount_cents: amountCents,
+        description: transferDescription,
+      }
+      if (editingTransferGroupId) {
+        return apiRequest<Transfer>(`/api/v1/transfers/${editingTransferGroupId}`, {
+          method: 'PATCH',
+          body: JSON.stringify(changes),
+        })
+      }
+      return apiRequest<Transfer>('/api/v1/transfers', {
         method: 'POST',
         body: JSON.stringify({
           from_account_id: fromAccount,
           to_account_id: toAccount,
-          transacted_on: transferDate,
-          amount_cents: Math.abs(decimalToCents(transferAmount)),
-          description: transferDescription,
+          ...changes,
         }),
-      }),
+      })
+    },
     onSuccess: async () => {
-      setMessage('Transfer saved to both accounts.')
+      setMessage(editingTransferGroupId ? 'Transfer updated on both accounts.' : 'Transfer saved to both accounts.')
       setError(null)
       setTransferAmount('')
+      setEditingTransferGroupId(null)
       await refreshLedger()
     },
     onError: (reason: unknown) => {
@@ -157,6 +172,32 @@ export function TransactionsPage(): ReactNode {
       setError(reason instanceof ApiError ? reason.message : 'Could not save the transfer')
     },
   })
+
+  async function beginTransferEdit(groupId: string): Promise<void> {
+    try {
+      const transfer = await apiRequest<Transfer>(`/api/v1/transfers/${groupId}`)
+      setEditingTransferGroupId(transfer.transfer_group_id)
+      setFromAccount(transfer.from_account_id)
+      setToAccount(transfer.to_account_id)
+      setTransferDate(transfer.transacted_on)
+      setTransferAmount(centsToDecimal(transfer.amount_cents))
+      setTransferDescription(transfer.description)
+      setEditingId(null)
+      setError(null)
+    } catch (reason) {
+      setMessage(null)
+      setError(reason instanceof ApiError ? reason.message : 'Could not load the transfer')
+    }
+  }
+
+  function resetTransferForm(): void {
+    setEditingTransferGroupId(null)
+    setFromAccount('')
+    setToAccount('')
+    setTransferDate('')
+    setTransferAmount('')
+    setTransferDescription('Internal transfer')
+  }
 
   function submitTransaction(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault()
@@ -239,27 +280,39 @@ export function TransactionsPage(): ReactNode {
 
       <section className="rounded-lg border border-slate-200 bg-white p-6">
         <h2 className="text-lg font-semibold">Transfer</h2>
+        <p className="mt-2 text-sm text-slate-600">
+          {editingTransferGroupId
+            ? 'Editing updates both legs together. The two accounts stay as they were when the transfer was created.'
+            : 'A transfer is saved as a pair. The accounts cannot be changed later; edit the date, amount, or description instead.'}
+        </p>
         <form
           className="mt-4 grid gap-3 md:grid-cols-4"
           onSubmit={(event) => {
             event.preventDefault()
+            try {
+              decimalToCents(transferAmount)
+            } catch (reason) {
+              setMessage(null)
+              setError(reason instanceof Error ? reason.message : 'Invalid amount')
+              return
+            }
             saveTransfer.mutate()
           }}
         >
           <label className="text-sm">
-            From
-            <select className="mt-1 w-full rounded border border-slate-300 px-3 py-2" value={fromAccount} onChange={(event) => setFromAccount(event.target.value)} required>
+            From account
+            <select className="mt-1 w-full rounded border border-slate-300 px-3 py-2" value={fromAccount} onChange={(event) => setFromAccount(event.target.value)} required disabled={editingTransferGroupId !== null}>
               <option value="">Select</option>
-              {accounts.data?.accounts.filter((account) => account.is_active).map((account) => (
+              {accounts.data?.accounts.filter((account) => account.is_active || account.id === fromAccount).map((account) => (
                 <option key={account.id} value={account.id}>{account.name}</option>
               ))}
             </select>
           </label>
           <label className="text-sm">
-            To
-            <select className="mt-1 w-full rounded border border-slate-300 px-3 py-2" value={toAccount} onChange={(event) => setToAccount(event.target.value)} required>
+            To account
+            <select className="mt-1 w-full rounded border border-slate-300 px-3 py-2" value={toAccount} onChange={(event) => setToAccount(event.target.value)} required disabled={editingTransferGroupId !== null}>
               <option value="">Select</option>
-              {accounts.data?.accounts.filter((account) => account.is_active).map((account) => (
+              {accounts.data?.accounts.filter((account) => account.is_active || account.id === toAccount).map((account) => (
                 <option key={account.id} value={account.id}>{account.name}</option>
               ))}
             </select>
@@ -276,14 +329,32 @@ export function TransactionsPage(): ReactNode {
             Description
             <input className="mt-1 w-full rounded border border-slate-300 px-3 py-2" value={transferDescription} onChange={(event) => setTransferDescription(event.target.value)} required />
           </label>
-          <div className="flex items-end">
-            <button className="rounded border border-teal px-4 py-2 text-sm font-semibold text-teal" type="submit" disabled={saveTransfer.isPending}>
-              {saveTransfer.isPending ? 'Saving...' : 'Add transfer'}
+          <div className="flex items-end gap-2">
+            <button className="rounded border border-teal px-4 py-2 text-sm font-semibold text-teal disabled:opacity-60" type="submit" disabled={saveTransfer.isPending}>
+              {saveTransfer.isPending ? 'Saving...' : editingTransferGroupId ? 'Update transfer' : 'Add transfer'}
             </button>
+            {editingTransferGroupId ? (
+              <button className="rounded border border-slate-300 px-4 py-2 text-sm" type="button" onClick={resetTransferForm}>
+                Cancel
+              </button>
+            ) : null}
           </div>
         </form>
       </section>
 
+      {pendingDelete ? (
+        <ConfirmDialog
+          title="Delete transaction"
+          message={pendingDelete.kind === 'transfer' ? 'Delete both legs of this transfer?' : 'Delete this transaction?'}
+          confirmLabel="Delete"
+          onCancel={() => setPendingDelete(null)}
+          onConfirm={() => {
+            const transaction = pendingDelete
+            setPendingDelete(null)
+            removeTransaction.mutate(transaction)
+          }}
+        />
+      ) : null}
       {message ? <p className="text-sm text-teal">{message}</p> : null}
       {error ? <p className="text-sm text-danger" role="alert">{error}</p> : null}
 
@@ -353,14 +424,25 @@ export function TransactionsPage(): ReactNode {
                     <td className="py-2 pr-3">{transaction.kind}</td>
                     <td className="py-2 pr-3">{formatHkd(transaction.amount_cents)}</td>
                     <td className="py-2">
-                      {transaction.kind === 'transfer' ? null : (
+                      {transaction.kind === 'transfer' && transaction.transfer_group_id ? (
                         <button
                           className="mr-2 underline"
                           type="button"
                           onClick={() => {
-                            if (transaction.kind === 'transfer' || transaction.kind === 'income' || transaction.kind === 'expense' || transaction.kind === 'refund') {
-                              setKind(transaction.kind === 'transfer' ? 'expense' : transaction.kind)
+                            void beginTransferEdit(transaction.transfer_group_id ?? '')
+                          }}
+                        >
+                          Edit transfer
+                        </button>
+                      ) : (
+                        <button
+                          className="mr-2 underline"
+                          type="button"
+                          onClick={() => {
+                            if (transaction.kind === 'income' || transaction.kind === 'expense' || transaction.kind === 'refund') {
+                              setKind(transaction.kind)
                             }
+                            setEditingTransferGroupId(null)
                             setEditingId(transaction.id)
                             setTxAccount(transaction.account_id)
                             setDate(transaction.transacted_on)
@@ -377,9 +459,7 @@ export function TransactionsPage(): ReactNode {
                       <button
                         className="text-danger underline"
                         type="button"
-                        onClick={() => {
-                          if (window.confirm('Delete this transaction?')) removeTransaction.mutate(transaction)
-                        }}
+                        onClick={() => setPendingDelete(transaction)}
                       >
                         Delete
                       </button>

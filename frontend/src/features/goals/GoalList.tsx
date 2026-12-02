@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { useState } from 'react'
 
+import { ConfirmDialog } from '../../components/ui/ConfirmDialog.tsx'
 import { invalidateFinance } from '../finance/invalidation.ts'
 import { ApiError, apiRequest } from '../../services/api.ts'
 import { formatHkd } from '../../utils/money.ts'
@@ -19,6 +20,7 @@ export function GoalList(): ReactNode {
   const [creating, setCreating] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [allocationId, setAllocationId] = useState<string | null>(null)
+  const [pendingStatus, setPendingStatus] = useState<{ id: string; status: 'archived' | 'active'; name: string } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const goals = useQuery({
     queryKey: goalsKey(includeArchived),
@@ -40,8 +42,23 @@ export function GoalList(): ReactNode {
   const editing = goals.data?.goals.find((goal) => goal.id === editingId)
   const allocating = goals.data?.goals.find((goal) => goal.id === allocationId)
 
+  const pendingVerb = pendingStatus?.status === 'archived' ? 'Archive' : 'Reopen'
+
   return (
     <section className="space-y-6">
+      {pendingStatus ? (
+        <ConfirmDialog
+          title={`${pendingVerb} goal`}
+          message={`${pendingVerb} ${pendingStatus.name}?`}
+          confirmLabel={pendingVerb}
+          onCancel={() => setPendingStatus(null)}
+          onConfirm={() => {
+            const next = pendingStatus
+            setPendingStatus(null)
+            archive.mutate({ id: next.id, status: next.status })
+          }}
+        />
+      ) : null}
       {portfolio.data ? <PortfolioSummary portfolio={portfolio.data.portfolio} /> : null}
       {portfolio.isPending ? <p>Loading savings capacity...</p> : null}
       {portfolio.isError ? (
@@ -86,12 +103,7 @@ export function GoalList(): ReactNode {
                 setEditingId(goal.id)
               }}
               onAllocate={() => setAllocationId(goal.id)}
-              onStatus={(status) => {
-                const verb = status === 'archived' ? 'Archive' : 'Reopen'
-                if (window.confirm(`${verb} ${goal.name}?`)) {
-                  archive.mutate({ id: goal.id, status })
-                }
-              }}
+              onStatus={(status) => setPendingStatus({ id: goal.id, status, name: goal.name })}
             />
           ))}
         </div>

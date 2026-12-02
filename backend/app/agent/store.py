@@ -1,4 +1,5 @@
 import json
+import os
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
@@ -8,7 +9,10 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from app.agent.orchestrator import HistoryMessage, TurnResult
+from app.agent.prompts import prior_evidence_note
 from app.core.clock import Clock
+from app.core.config import get_settings
+from app.core.logging import redact_text
 from app.core.database import get_session_factory
 from app.core.errors import AppError
 from app.models.agent import AgentMessage, AgentRun, AgentSession, AgentToolCall
@@ -145,7 +149,23 @@ def load_history(session: Session, session_id: str, exclude_message_id: str) -> 
         .order_by(AgentMessage.created_at.desc(), AgentMessage.id.desc())
         .limit(12)
     ).all()
-    return [HistoryMessage(role=row.role, content=row.content) for row in reversed(rows)]
+    return [HistoryMessage(role=row.role, content=_history_content(row)) for row in reversed(rows)]
+
+
+def _history_content(row: AgentMessage) -> str:
+    if row.role != "assistant" or not row.reply_json:
+        return row.content
+    try:
+        payload = json.loads(row.reply_json)
+    except json.JSONDecodeError:
+        return row.content
+    evidence = payload.get("evidence") if isinstance(payload, dict) else None
+    if not isinstance(evidence, list):
+        return row.content
+    note = prior_evidence_note(evidence)
+    if not note:
+        return row.content
+    return f"{row.content}\n\n{note}"
 
 
 def save_turn(session: Session, session_id: str, trace_id: str, result: TurnResult, clock: Clock) -> AgentMessage:
@@ -228,7 +248,15 @@ def turn_response(session_id: str, trace_id: str, result: TurnResult) -> ChatRes
         warnings=result.warnings,
         trace_id=trace_id,
         status=result.status if result.status in statuses else "completed",  # type: ignore[arg-type]
+        fallback_reason=result.fallback_reason,
+        model_reply=_captured_model_reply(result.model_reply),
     )
+
+
+def _captured_model_reply(content: str | None) -> str | None:
+    if not content or get_settings().env != "test" or os.environ.get("FINPILOT_EVAL_CAPTURE") != "1":
+        return None
+    return redact_text(content)
 
 
 def message_schema(row: AgentMessage) -> AgentMessageSchema:

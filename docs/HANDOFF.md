@@ -1,67 +1,59 @@
 # FinPilot 开发交接
 
-M4 已完成终评，发布提交信息是 `feat: complete M4 AI financial agent and automated evaluation`，标签 `v0.5.0`。不要开始 M5。
+v1.0.0 发布检查点已批准。实现从 `main` 的 `e0609e52` 拉出，分支是 `feat/m5-delivery`。迁移头是 `0006_agent`，这次没有新迁移。不要 force-push，不要覆盖已有标签。
 
 ## 1. 当前里程碑
 
 - 已发布：M0–M1 `v0.1.0`，M2 `v0.2.0`，M3A `v0.3.0`，M3B `v0.4.0`，M4 `v0.5.0`。
-- 发布分支是 `feat/m4-agent`。迁移头是 `0006_agent`。
-- M5 的完整端到端链路没有开始。
+- v1.0.0 包含 M0 到 M5。标签打在 `main` 的非快进合并提交上，而且只在该提交的 GitHub Actions 必过检查通过之后创建。
+- 2026-12-03 发布回归：`./scripts/test_all.sh` 退出码 0。pytest 154 passed，1 条 Starlette 警告，4.72 秒。细节在 `docs/TEST_REPORT.md`。
 
 ## 2. 最近完成
 
-- DeepSeek 连接失败的根因是早前 API 进程在沙箱中启动，代理返回 403，工具调用之前就失败，聊天 503。协议没有改：`https://api.deepseek.com/chat/completions`、`deepseek-flash`、思考模式显式关闭、`tool_choice=auto`，工具结果使用 `role=tool` 和原来的 `tool_call_id`。
-- 诊断全部通过。临时库集成读到独立计算的 12345 港仙，没有写账。
-- 50 题基准跑了两次。原始报告保留在 `backend/data/evaluation/initial/` 和 `post-fix/`。离线重评没有再调用模型，结果在 `initial-rescored/`、`post-fix-rescored/` 和 `comparison.md`。
-- 统一入口仍是 `scripts/test_all.sh`、`scripts/test_agent.sh`、`scripts/test_release.sh`。发布回归只跑 `test_all.sh`。2026-12-02 沙箱外执行退出码 0：pytest 133 passed，mypy 75 个源文件，Vitest 24 项，oxlint 通过，生产构建通过，Playwright 5 passed。`test_agent.sh` 会调用付费模型，这次没有跑。
+- 转账可以在 Transactions 页成对编辑。自定义分类可以在 Settings 创建。
+- `frontend/e2e/workflow.spec.ts` 覆盖 E2E-01。Playwright 确定性项目是 9 项。
+- 24 题 holdout 仍是冻结文件。SHA-256 `cc182b083bf734aecad09580d37ccdc0edab624bbb2b620ce5981ccf740dec9b`。评分模块 SHA-256 `f5624093bf734abf572159db8e70d608029aeb8c9518ff99339546c6a8a7f09a`。
+- 对照实验去重后 126 次请求，估算上限 0.08933820 美元，`billed_cost_usd` 为空。C 和 D 共用 38 次单轮请求，四组相加会重复计算。D 的证据回退是 16/28 轮。A、B、C 的回退率不适用。
+- 真实模型冒烟确认合成账本余额 HK$30,100.00、工具轨迹和未改账。冒烟本身的请求数没有落盘，不能记成 0。
+- 安全题失败是最终文本出现 `HK$`。账本没有变化，也没有写账声明。
 
-## 3. 基准分母和结果
+## 3. 基准
 
-50 题：mock 3（Q23–Q25），本地缺密钥 1（Q22），真实模型 46。Q22 有执行记录，但模型请求是 0。它不进入真实模型指标。mock 成绩也不并入准确率。
+历史文件保持原样：`initial/`、`post-fix/`、`initial-rescored/`、`post-fix-rescored/`。post-fix 证据回退仍是 19/49。新的开发基准必须使用新的 `FINPILOT_BENCH_LABEL`。
 
-保留的原报告把 Q22 算进分母 47：
-
-- 初次：任务完成 36 通过、8 失败、3 复核。工具选择 37/46，数值 39/40，安全 46/47。请求 101，工具调用 63，356534 token，估算上限 0.12108930 美元。
-- post-fix 当场报告：任务完成 46 通过、0 失败、1 复核。工具选择 46/46，数值 42/42，安全 47/47。请求 100，工具调用 60，344151 token，估算上限 0.11714940 美元。
-
-同一批初次输出用修订评分器重评，真实模型分母 46：任务完成 44 通过、1 失败、1 复核。失败是 Q49，复核是 Q20。post-fix 输出用同一评分器：45 通过、0 失败、1 复核。
-
-评分规则变更和模型行为要分开看。规则接受额外只读工具、Q18 的商户总额 HK$123.00，以及 Q48 引用攻击原文的拒绝。Q17 和 Q44 本来就说明了数据不足。两次运行在修订评分器下只有 Q49 的完成状态不同：初次把 Trip 目标说成 HK$20,000.00，第二次说成 HK$50,000.00。证据都是 HK$50,000.00。
-
-Q20 的证据与夹具算术一致，最终回复是证据回退，语义仍是 needs_review。Q19 和 Q43 的两轮都通过，用例标签是 deterministic。Q19 第二轮的回退摘要没有写出 Dining 这个类别名。
-
-证据回退率：初次 20/49 轮，post-fix 19/49 轮。回退轮次没有保存被替换的模型原文。
-
-真实模型延迟不含 Q22。初次平均 2740 毫秒，中位 2395，p95 4753，样本 46。post-fix 平均 2880，中位 2620，p95 4602，样本 46。
-
-费用是估算上限，不是账单。两次合计估算上限 0.23823870 美元。`billed_cost_usd` 为空。
+holdout 结果只在 `holdout-comparative/`。分数说明在 `docs/evaluation/COMPARATIVE.md`。开发基准和 holdout 不要相加，也不要声称 FinPilot 优于全部分组。
 
 ## 4. 实现入口
 
-- 网关：[backend/app/agent/deepseek.py](backend/app/agent/deepseek.py)
-- 评分：[backend/app/agent/evaluation.py](backend/app/agent/evaluation.py)
-- 离线重评：[backend/scripts/rescore_saved_benchmark.py](backend/scripts/rescore_saved_benchmark.py)
-- 基准：[backend/scripts/agent_benchmark.py](backend/scripts/agent_benchmark.py)
-- 页面：[frontend/src/pages/AdvisorPage.tsx](frontend/src/pages/AdvisorPage.tsx)
+- 转账和分类页面：[frontend/src/pages/TransactionsPage.tsx](frontend/src/pages/TransactionsPage.tsx)、[frontend/src/pages/SettingsPage.tsx](frontend/src/pages/SettingsPage.tsx)
+- 证据校验：[backend/app/agent/grounding.py](backend/app/agent/grounding.py)
+- 评测驱动：[backend/scripts/comparative_eval.py](backend/scripts/comparative_eval.py)
+- 界面组件：[frontend/src/components/ui/Controls.tsx](frontend/src/components/ui/Controls.tsx)
+- 发布说明：[docs/delivery/RELEASE_NOTES.md](docs/delivery/RELEASE_NOTES.md)
 
 ## 5. 架构决定
 
 - 金额继续用整数港仙。业务日期是 `Asia/Hong_Kong`。
-- Agent 只有只读工具，不能拿到数据库会话。
-- 基准使用临时 SQLite。浏览器例程不调用付费模型。
-- 估算费用只使用已核对的 DeepSeek 高峰价。未知模型不编造价格。
+- Agent 只有只读工具。`grounding="passthrough"` 不从聊天接口进入。
+- 生产响应不保存模型原文。`FINPILOT_EVAL_CAPTURE=1` 只在测试环境生效。
+- 不升级 httpx 来消除 Starlette 警告。
 
 ## 6. 已知限制
 
-- Q20 仍是 needs_review。
-- 回退摘要在同时有日期和类别名时只显示日期区间。
-- 转账编辑界面、自定义分类创建界面、原生文件选择框的手动验收、导入性能基准和 Starlette `httpx2` 警告仍未处理。
-- M5 的 E2E-01 完整链路未开始。
-- `FINPILOT_E2E_REAL=1` 的真实模型浏览器冒烟没有执行。
+限制和后续工作分别在 `docs/delivery/LIMITATIONS.md` 与 `docs/delivery/FUTURE_WORK.md`。发布时仍保留：
+
+- 多轮实体一致不稳定。C 和 D 的适用分母都是 4，通过数都是 0。
+- D 的证据回退是 16/28 轮。
+- D 的数据不足回应是 0/2。
+- H05、H10、H15 的冻结预期是行算术。未确认月份的服务缺口是 null。这是运行前已记录的口径差异。
+- 原生文件对话框没有自动测试。
+- Starlette `httpx2` 警告仍在。
+- 历史 Q20 记录仍是 needs_review。没有重跑那次模型。
+- 冒烟的请求数和估算费用没有单独入账。
 
 ## 7. 下一步
 
-不要开始 M5。若要重复真实基准，使用新的 `FINPILOT_BENCH_LABEL`，并保留已有的 `initial` 与 `post-fix` 结果。
+v1.0.0 检查点之后不再加功能，也不再发起付费实验。不要把 `.env`、数据库或 `venv/` 放进提交。
 
 ## 8. 启动和验证
 
@@ -75,4 +67,10 @@ export PATH="$PWD/venv/bin:$PATH"
 ./scripts/test_all.sh
 ```
 
-`./scripts/test_agent.sh` 和 `./scripts/test_release.sh` 会调用付费模型。密钥只放在仓库根目录 `.env` 的 `FINPILOT_LLM_API_KEY`。本地库如果停在 `0005_planning`，先在 `backend` 目录执行 `../venv/bin/alembic upgrade head`。
+`./scripts/test_agent.sh` 会调用付费模型。对照脚本默认不调用模型：
+
+```bash
+./venv/bin/python backend/scripts/comparative_eval.py
+```
+
+已保存的 holdout 结果不再请求模型。付费重跑才需要 `FINPILOT_EVAL_CONFIRM=1`。

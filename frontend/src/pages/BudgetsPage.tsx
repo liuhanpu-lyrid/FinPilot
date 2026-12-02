@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { FormEvent, ReactNode } from 'react'
 import { useState } from 'react'
 
+import { ConfirmDialog } from '../components/ui/ConfirmDialog.tsx'
 import { ForecastPanel } from '../features/goals/ForecastPanel.tsx'
 import { GoalList } from '../features/goals/GoalList.tsx'
 import { SavingsSimulator } from '../features/goals/SavingsSimulator.tsx'
@@ -18,6 +19,7 @@ export function BudgetsPage(): ReactNode {
   const [categoryId, setCategoryId] = useState('')
   const [limit, setLimit] = useState('')
   const [error, setError] = useState<string | null>(null)
+  const [pendingCategoryId, setPendingCategoryId] = useState<string | null>(null)
   const categories = useQuery({
     queryKey: ['categories'],
     queryFn: () => apiRequest<CategoryList>('/api/v1/categories?direction=expense'),
@@ -49,8 +51,23 @@ export function BudgetsPage(): ReactNode {
     onError: (reason: unknown) => setError(reason instanceof ApiError ? reason.message : 'Could not delete the budget'),
   })
 
+  const pendingBudget = budgets.data?.items.find((item) => item.category_id === pendingCategoryId)
+
   return (
     <div className="space-y-6">
+      {pendingBudget ? (
+        <ConfirmDialog
+          title="Delete budget"
+          message={`Delete the ${pendingBudget.category_name} budget for ${pendingBudget.month}?`}
+          confirmLabel="Delete"
+          onCancel={() => setPendingCategoryId(null)}
+          onConfirm={() => {
+            const id = pendingBudget.category_id
+            setPendingCategoryId(null)
+            removeBudget.mutate(id)
+          }}
+        />
+      ) : null}
       <section className="rounded-lg border border-slate-200 bg-white p-6">
         <h1 className="text-2xl font-semibold">Budgets</h1>
         <p className="mt-2 text-sm text-slate-600">
@@ -144,11 +161,7 @@ export function BudgetsPage(): ReactNode {
                 <button
                   className="rounded border border-danger px-3 py-1 text-danger"
                   type="button"
-                  onClick={() => {
-                    if (window.confirm(`Delete the ${item.category_name} budget for ${item.month}?`)) {
-                      removeBudget.mutate(item.category_id)
-                    }
-                  }}
+                  onClick={() => setPendingCategoryId(item.category_id)}
                 >
                   Delete
                 </button>

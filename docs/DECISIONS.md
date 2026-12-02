@@ -33,6 +33,18 @@ Python 虚拟环境和 Node.js 运行时都安装在仓库根目录的 `./venv`�
 
 费用只保存估计值。`billed_cost_usd` 不填写。没有密钥时财务接口继续可用，聊天返回 503。Mock 和 Stub 只在测试环境生效。P0 聊天不使用流式响应，界面在整段响应返回前只显示一条分析状态。
 
+## D-006 Starlette TestClient 警告
+
+`httpx==0.29.0` 下，Starlette 的 `TestClient` 会提示将来需要 `httpx2`。pytest 断言没有因此失败。M5 不为了消除这条警告升级 FastAPI、Starlette 或 httpx。
+
+## D-007 评测变体不进入生产接口
+
+无账本、把账本放进提示词、以及关闭证据校验这三种条件只用于隔离评测。生产聊天请求不能选择它们。`run_turn` 的 `grounding="passthrough"` 仅供评测代码调用。模型原文只在测试环境打开 `FINPILOT_EVAL_CAPTURE=1` 时写入临时库。
+
+## D-008 文件输入和原生对话框
+
+Playwright 用 `setInputFiles` 设置页面上的文件输入。这覆盖检查表头、预览和提交。macOS 原生打开对话框不在自动门禁里，也不作为重复手工验收。
+
 ## D-003 本地信任边界
 
 服务只绑定回环地址。CORS 只允许本地 Vite 源，不携带通配凭证。模型密钥只留在服务端环境变量中。

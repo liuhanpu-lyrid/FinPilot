@@ -1,4 +1,5 @@
 import json
+import re
 from datetime import date, timedelta
 
 from app.utils.dates import month_key, month_of, months_ending, next_month, previous_month
@@ -34,3 +35,8 @@ def relative_periods(today: date) -> dict[str, object]:
 
 def periods_json(today: date) -> str:
     return json.dumps(relative_periods(today), separators=(",", ":"))
+
+
+def allowed_context_dates(today: date) -> set[date]:
+    """Dates the system prompt may mention. Tool periods are added by grounding."""
+    return {date.fromisoformat(match) for match in re.findall(r"\d{4}-\d{2}-\d{2}", periods_json(today))}

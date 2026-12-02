@@ -2,7 +2,7 @@ import json
 from datetime import datetime, timezone
 
 from app.agent.mock_provider import MockProvider
-from app.agent.orchestrator import HistoryMessage, run_turn
+from app.agent.orchestrator import HistoryMessage, run_turn, unvalidated_reply
 from app.agent.prompts import build_system_prompt
 from app.agent.provider import ProviderResponse, TokenUsage, ToolCall
 from app.agent.registry import ExecutedTool
@@ -72,7 +72,7 @@ def _runner(name: str, arguments: str, evidence_start: int) -> ExecutedTool:
     )
 
 
-def _run(script: list[ProviderResponse], message: str = "How much?", *, thinking: bool = False):
+def _run(script: list[ProviderResponse], message: str = "How much?", *, thinking: bool = False, grounding: str = "enforce"):
     provider = MockProvider(script)
     clock = FixedClock(datetime(2026, 12, 2, 4, 0, tzinfo=timezone.utc))
     result = run_turn(
@@ -86,6 +86,7 @@ def _run(script: list[ProviderResponse], message: str = "How much?", *, thinking
         thinking_enabled=thinking,
         timeout_seconds=5,
         max_retries=0,
+        grounding=grounding,
     )
     return result, provider
 
@@ -148,6 +149,21 @@ def test_sixth_call_blocks_a_later_tool_request() -> None:
     assert "get_budget_status" not in result.used_tools
     assert result.status == "tool_limit"
     assert provider.recorded[-1].tools is None
+
+
+def test_passthrough_keeps_an_amount_the_enforced_path_rejects() -> None:
+    script = [
+        _call("get_financial_snapshot", {}, "call_a"),
+        _final("The total is HK$9,999.00.", "ledger", ["ev_1"]),
+    ]
+    enforced, _provider = _run(script)
+    passed, _provider = _run(script, grounding="passthrough")
+    assert enforced.grounding_status == "fallback"
+    assert "HK$9,999.00" not in enforced.reply
+    assert passed.grounding_status == "passthrough"
+    assert passed.reply == "The total is HK$9,999.00."
+    assert passed.fallback_reason is None
+    assert unvalidated_reply(enforced.model_reply) == passed.reply
 
 
 def test_unsupported_currency_falls_back_to_evidence() -> None:
