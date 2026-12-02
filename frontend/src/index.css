@@ -1,11 +1,18 @@
 @import 'tailwindcss';
 
 @theme {
-  --color-canvas: #f4f6f8;
+  --color-canvas: #f4f7f8;
   --color-navy: #0f2744;
   --color-teal: #0f766e;
   --color-warning: #92400e;
   --color-danger: #991b1b;
+  --color-surface: #ffffff;
+  --color-muted: #526174;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-teal);
+  outline-offset: 2px;
 }
 
 body {

@@ -10,64 +10,94 @@ const FRONTEND = path.join(ROOT, 'frontend')
 const PYTHON = path.join(ROOT, 'venv/bin/python')
 const VITE = path.join(FRONTEND, 'node_modules/.bin/vite')
 
+export type StackOptions = {
+  provider: 'browser' | 'stub' | 'deepseek'
+  apiKey?: string
+}
+
 export type Stack = {
   api: string
   web: string
+  database: string
   stop: () => Promise<void>
+  restart: (options: StackOptions) => Promise<void>
 }
 
-export async function startStack(options: {
-  provider: 'browser' | 'stub' | 'deepseek'
-  apiKey?: string
-}): Promise<Stack> {
+export async function startStack(options: StackOptions): Promise<Stack> {
   const directory = mkdtempSync(path.join(tmpdir(), 'finpilot-e2e-'))
   const database = path.join(directory, 'test.db')
   const apiPort = await freePort()
   const webPort = await freePort()
-  const env = {
-    ...process.env,
-    FINPILOT_DATABASE_URL: `sqlite:///${database}`,
-    FINPILOT_ENV: 'test',
-    FINPILOT_FIXED_TODAY: '2026-12-02',
-    FINPILOT_LLM_PROVIDER: options.provider,
-    ...(options.apiKey === undefined ? {} : { FINPILOT_LLM_API_KEY: options.apiKey }),
-    FINPILOT_LLM_MODEL: 'deepseek-flash',
-    FINPILOT_LLM_THINKING: 'disabled',
-    FINPILOT_LLM_MAX_RETRIES: '0',
-    FINPILOT_CORS_ORIGINS: `http://127.0.0.1:${webPort}`,
-    FINPILOT_ALLOWED_HOSTS: 'localhost,127.0.0.1,testserver',
-  }
-  await run(PYTHON, ['-m', 'alembic', 'upgrade', 'head'], BACKEND, env)
-  const api = spawn(PYTHON, ['-m', 'uvicorn', 'app.main:app', '--host', '127.0.0.1', '--port', String(apiPort)], {
-    cwd: BACKEND,
-    env,
-    detached: true,
-    stdio: 'ignore',
-  })
-  const web = spawn(VITE, ['--host', '127.0.0.1', '--port', String(webPort), '--strictPort', '--bypass-lock'], {
-    cwd: FRONTEND,
-    env: { ...env, VITE_API_BASE_URL: `http://127.0.0.1:${apiPort}` },
-    detached: true,
-    stdio: 'ignore',
-  })
-  record(api.pid)
-  record(web.pid)
   const apiUrl = `http://127.0.0.1:${apiPort}`
   const webUrl = `http://127.0.0.1:${webPort}`
-  try {
-    await waitFor(`${apiUrl}/health`)
-    await waitFor(webUrl)
-  } catch (error) {
+  let api: ChildProcess | undefined
+  let web: ChildProcess | undefined
+
+  function environment(next: StackOptions): NodeJS.ProcessEnv {
+    const env: NodeJS.ProcessEnv = {
+      ...process.env,
+      FINPILOT_DATABASE_URL: `sqlite:///${database}`,
+      FINPILOT_ENV: 'test',
+      FINPILOT_FIXED_TODAY: '2026-12-02',
+      FINPILOT_LLM_PROVIDER: next.provider,
+      FINPILOT_LLM_MODEL: 'deepseek-flash',
+      FINPILOT_LLM_THINKING: 'disabled',
+      FINPILOT_LLM_MAX_RETRIES: '0',
+      FINPILOT_CORS_ORIGINS: `http://127.0.0.1:${webPort}`,
+      FINPILOT_ALLOWED_HOSTS: 'localhost,127.0.0.1,testserver',
+    }
+    if (next.apiKey !== undefined) {
+      env.FINPILOT_LLM_API_KEY = next.apiKey
+    }
+    return env
+  }
+
+  async function boot(next: StackOptions): Promise<void> {
+    const env = environment(next)
+    api = spawn(PYTHON, ['-m', 'uvicorn', 'app.main:app', '--host', '127.0.0.1', '--port', String(apiPort)], {
+      cwd: BACKEND,
+      env,
+      detached: true,
+      stdio: 'ignore',
+    })
+    web = spawn(VITE, ['--host', '127.0.0.1', '--port', String(webPort), '--strictPort', '--bypass-lock'], {
+      cwd: FRONTEND,
+      env: { ...env, VITE_API_BASE_URL: apiUrl },
+      detached: true,
+      stdio: 'ignore',
+    })
+    record(api.pid)
+    record(web.pid)
+    try {
+      await waitFor(`${apiUrl}/health`)
+      await waitFor(webUrl)
+    } catch (error) {
+      await halt()
+      throw error
+    }
+  }
+
+  async function halt(): Promise<void> {
     await stop(api)
     await stop(web)
-    throw error
+    api = undefined
+    web = undefined
+    await waitUntilDown(`${apiUrl}/health`)
+    await waitUntilDown(webUrl)
   }
+
+  await run(PYTHON, ['-m', 'alembic', 'upgrade', 'head'], BACKEND, environment(options))
+  await boot(options)
   return {
     api: apiUrl,
     web: webUrl,
+    database,
+    restart: async (next) => {
+      await halt()
+      await boot(next)
+    },
     stop: async () => {
-      await stop(api)
-      await stop(web)
+      await halt()
       rmSync(directory, { recursive: true, force: true })
     },
   }
@@ -206,8 +236,20 @@ async function waitFor(url: string): Promise<void> {
   throw new Error(`timed out waiting for ${url}`)
 }
 
-async function stop(child: ChildProcess): Promise<void> {
-  if (child.pid === undefined || child.killed) {
+async function waitUntilDown(url: string): Promise<void> {
+  const deadline = Date.now() + 10_000
+  while (Date.now() < deadline) {
+    try {
+      await fetch(url)
+      await new Promise((resolve) => setTimeout(resolve, 100))
+    } catch {
+      return
+    }
+  }
+}
+
+async function stop(child: ChildProcess | undefined): Promise<void> {
+  if (child?.pid === undefined || child.killed) {
     return
   }
   try {

@@ -44,7 +44,7 @@ export function metricLabel(metric: string): string {
 export function originLabel(origin: EvidenceItem['origin']): string {
   switch (origin) {
     case 'ledger':
-      return 'Ledger'
+      return 'Ledger fact'
     case 'user_assumption':
       return 'Your assumption'
     case 'historical_estimate':

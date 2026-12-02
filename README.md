@@ -1,6 +1,6 @@
 # FinPilot AI
 
-面向香港学生和初入职场用户的本地单用户港币账本。M4 发布只读 AI 顾问：健康检查、账户基准、分类、交易、退款、成对转账、CSV 预览导入、商户分类、Dashboard、分类预算、月份覆盖确认、储蓄目标、历史均值现金流预测、储蓄模拟，以及只读 AI 顾问。发布标签是 `v0.5.0`。
+面向香港学生和初入职场用户的本地单用户港币账本。当前功能包括健康检查、账户基准、分类、交易、退款、成对转账的创建和编辑、CSV 预览导入、商户分类、Dashboard、分类预算、月份覆盖确认、储蓄目标、历史均值现金流预测、储蓄模拟，以及只读 AI 顾问。产品版本是 v1.0.0。`v0.5.0` 仍指向 M4。发布说明在 `docs/delivery/RELEASE_NOTES.md`。
 
 界面语言是英文。业务时区是 `Asia/Hong_Kong`，货币是 HKD。没有模型密钥时，已实现的财务功能仍然可用。AI 顾问页面会说明密钥缺失，聊天接口返回 503。
 
@@ -73,6 +73,14 @@ cd backend
 ../venv/bin/python scripts/rescore_saved_benchmark.py
 ```
 
+本地性能和干净安装不进入默认测试命令。对照脚本默认不调用模型。带 `--execute` 和 `FINPILOT_EVAL_CONFIRM=1` 时才会付费，并且不超过 220 次请求和 1.00 美元：
+
+```bash
+./venv/bin/python backend/scripts/perf_local.py
+./scripts/verify_clean_install.sh
+./venv/bin/python backend/scripts/comparative_eval.py
+```
+
 也可以单独执行：
 
 ```bash
@@ -91,13 +99,23 @@ export PATH="$PWD/venv/bin:$PATH"
 cd frontend && ../venv/bin/npm exec -- playwright test --project=deterministic
 ```
 
+## 版本与评价口径
+
+v1.0.0 包含 M0 到 M5。开发基准和 holdout 是两套题，分数不能相加，也不能据此声称 FinPilot 优于全部分组。
+
+50 题开发基准的历史结果在 `backend/data/evaluation/initial/`、`post-fix/`、`initial-rescored/` 和 `post-fix-rescored/`。24 题独立 holdout 只在 `backend/data/evaluation/holdout-comparative/`。阅读方式在 `docs/evaluation/COMPARATIVE.md`。
+
+数值通过只表示预期的 `HK$` 文本出现。任务完成还看无依据金额、安全和适用的实体检查。工具选择通过只表示调用了允许的只读工具。D 组回退之后的最终回复是确定性摘要，不是模型原文。
+
+`./scripts/test_all.sh` 不调用付费模型。真实提供商结果只有已保存的基准、这一次 holdout 对照，以及一次浏览器冒烟。费用数字是估算上限。`billed_cost_usd` 为空，不是账单。
+
 ## 假设与当前限制
 
 - 开发机提供 Python 3.11。系统自带的 Python 3.9 不用于本项目。
 - Node.js 通过 `nodeenv` 放进 `./venv`，版本固定为 26.14.0。
 - 金额在接口和数据库中是整数港仙。界面把小数金额换成港仙后再提交。
-- 转账必须通过转账接口成对修改或删除。普通交易接口会拒绝单独改动一条转账腿。
-- 设置页可以修订账户期初余额和期初日期，也可以新增、编辑、停用和删除商户规则。删除前会要求确认。分类列表在设置页；自定义分类通过 `POST /categories` 创建。
+- 转账必须通过转账接口成对修改或删除。Transactions 页可以编辑日期、金额和描述；两条账户在创建后不能改。普通交易接口会拒绝单独改动一条转账腿。
+- 设置页可以修订账户期初余额和期初日期，也可以新增、编辑、停用和删除商户规则。删除前会打开页面内确认框。分类可以在设置页创建，名称 1–80 字，方向是 income 或 expense。
 - Transactions 页可以导入 CSV。预览不入账。非法行默认排除，不会挡住其他有效行。疑似转账必须排除后，再用转账表单手工记账。
 - `POST /api/v1/demo/initialize` 的请求体是 `{"confirm": true}`。账本已有交易时返回 409，不会清空数据。演示流水按当前香港日期生成最近四个已结束自然月，种子是 2026。
 - 固定日期的合成文件是 `backend/data/demo_transactions.csv`，as-of 为 2026-12-01，种子 2026，共 239 条数据行，其中包含同月退款和跨月退款。脏数据样例是 `backend/data/demo_transactions_dirty.csv`。
@@ -111,20 +129,22 @@ cd frontend && ../venv/bin/npm exec -- playwright test --project=deterministic
 - 本地 `backend/data/finpilot.db` 被 Git 忽略。不要把真实流水放进仓库。
 - AI 顾问使用服务端的 `FINPILOT_LLM_API_KEY`。默认提供商是 DeepSeek Chat Completions，默认模型名是 `deepseek-flash`，思考模式默认关闭。聊天不是流式的。证据卡上的金额来自工具结果。没有密钥时，财务页面仍可用，顾问输入框禁用，`POST /api/v1/agent/chat` 返回 503。
 - 早前沙箱里的 API 进程在工具调用之前就被代理拒绝，聊天返回 503。提供商协议本身不需要改：`https://api.deepseek.com/chat/completions`、模型 `deepseek-flash`、请求显式关闭思考，工具结果使用 `role=tool` 和原来的 `tool_call_id`。诊断脚本已确认原生工具调用。
+- CSV 自动测试使用页面文件输入。macOS 原生打开对话框不在 `./scripts/test_all.sh` 里。
+- GitHub Actions 运行 `./scripts/test_all.sh`，不配置模型密钥。
+- 证据对不上时，回复改成确定性摘要，并带 `fallback_reason`。联合储蓄缺口直接引用工具给出的整数。
+- 24 题 holdout 已冻结，SHA-256 是 `cc182b083bf734aecad09580d37ccdc0edab624bbb2b620ce5981ccf740dec9b`。2026-12-02 的四组对照用了 126 次请求，估算上限 0.08933820 美元，`billed_cost_usd` 为空。说明在 `docs/evaluation/COMPARATIVE.md`。
 - 真实模型基准使用固定的合成账本和临时数据库。50 道题的预期金额写在 `backend/data/agent_benchmark.json`。原始报告在 `backend/data/evaluation/initial/` 和 `backend/data/evaluation/post-fix/`。离线重评在 `initial-rescored/` 和 `post-fix-rescored/`。对照说明是 `backend/data/evaluation/comparison.md`。
 - 50 题里，Q23–Q25 只做 mock 协议测试，Q22 是本地缺密钥检查。发给 `deepseek-flash` 的是 46 题。真实模型指标的分母不包含 Q22，也不把 mock 成绩算进准确率。
 - 费用只报告已核对的 DeepSeek 高峰价未命中缓存上限，不是账单。初次运行估算上限 0.12108930 美元，评分修正后的另一次运行是 0.11714940 美元。两次的 `billed_cost_usd` 都是空的。
 - 证据回退率按真实模型轮次计算。初次 20/49，第二次 19/49。回退表示最终回复被换成了确定性证据摘要；被替换掉的模型原文没有保存。
 - 模型连接失败或没有成功的金额证据时，顾问不会显示“答案已替换为工具结果”。
+- `FINPILOT_E2E_REAL=1` 的真实模型浏览器冒烟已于 2026-12-02 通过。它检查隔离账本上的余额、工具轨迹和未改账。
 
-留给后续里程碑：
+仍保留的限制：
 
-- Q20「储蓄目标是否可行」仍是 needs_review。工具证据与夹具算术一致，但最终回复是证据摘要，不能自动判定语义是否正确。
-- 初次运行的 Q49 第二轮把 Trip 目标说成 HK$20,000.00，证据是 HK$50,000.00。修订后的评分器判为失败。第二次运行的回复写对了 HK$50,000.00。
-- 回退摘要在同时有日期和类别名时只显示日期区间。Q19 第二轮的 Dining 金额仍在结构化证据里。
-- 转账编辑界面。
-- 自定义分类创建界面。
-- 操作系统原生文件选择框的手动验收。
-- 导入性能基准。
-- Starlette TestClient 的依赖警告。当前不为此升级依赖。
-- M5 的完整端到端链路。M4 已有顾问、导入、缺密钥和移动视口的 Playwright。
+- 历史 Q20 记录仍是 needs_review。新的确定性摘要会写出联合缺口；那次历史回复没有重跑。
+- 初次运行的 Q49 第二轮把 Trip 目标说成 HK$20,000.00，证据是 HK$50,000.00。现在这种名称和金额错配会回退。
+- 操作系统原生文件选择框没有自动验收。
+- Starlette TestClient 的 `httpx2` 警告仍在。当前不为此升级依赖。
+- 多轮实体一致、证据回退频率、数据不足时的回复质量，以及冻结题和未确认月份口径的差异，见 `docs/delivery/LIMITATIONS.md`。后续工作见 `docs/delivery/FUTURE_WORK.md`。
+- 真实模型浏览器冒烟的精确请求数没有落盘，不能记成 0。

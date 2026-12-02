@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { FormEvent, ReactNode } from 'react'
 import { useState } from 'react'
 
+import { ConfirmDialog } from '../../components/ui/ConfirmDialog.tsx'
 import { ApiError, apiRequest } from '../../services/api.ts'
 import type { MerchantRule } from '../../types/imports.ts'
 import type { Category } from '../../types/ledger.ts'
@@ -17,6 +18,7 @@ export function MerchantRules({ categories }: { categories: Category[] }): React
   const [categoryId, setCategoryId] = useState('')
   const [priority, setPriority] = useState('0')
   const [editingId, setEditingId] = useState<string | null>(null)
+  const [pendingRuleId, setPendingRuleId] = useState<string | null>(null)
   const [editPattern, setEditPattern] = useState('')
   const [editCategoryId, setEditCategoryId] = useState('')
   const [editPriority, setEditPriority] = useState('0')
@@ -105,8 +107,23 @@ export function MerchantRules({ categories }: { categories: Category[] }): React
     setError(null)
   }
 
+  const pendingRule = rules.data?.find((rule) => rule.id === pendingRuleId)
+
   return (
     <section className="rounded-lg border border-slate-200 bg-white p-6">
+      {pendingRule ? (
+        <ConfirmDialog
+          title="Delete merchant rule"
+          message={`Delete merchant rule "${pendingRule.merchant_pattern}"? Existing classifications stay unchanged.`}
+          confirmLabel="Delete"
+          onCancel={() => setPendingRuleId(null)}
+          onConfirm={() => {
+            const id = pendingRule.id
+            setPendingRuleId(null)
+            removeRule.mutate(id)
+          }}
+        />
+      ) : null}
       <h2 className="text-lg font-semibold">Merchant rules</h2>
       <p className="mt-2 text-sm text-slate-600">
         User rules override built-in keywords. Manual categories are never overwritten.
@@ -202,11 +219,7 @@ export function MerchantRules({ categories }: { categories: Category[] }): React
                       className="rounded border border-danger px-3 py-1 text-danger disabled:opacity-60"
                       type="button"
                       disabled={removeRule.isPending}
-                      onClick={() => {
-                        if (window.confirm(`Delete merchant rule "${rule.merchant_pattern}"? Existing classifications stay unchanged.`)) {
-                          removeRule.mutate(rule.id)
-                        }
-                      }}
+                      onClick={() => setPendingRuleId(rule.id)}
                     >
                       Delete
                     </button>

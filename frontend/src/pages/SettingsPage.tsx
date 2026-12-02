@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { FormEvent, ReactNode } from 'react'
 import { useState } from 'react'
 
+import { ConfirmDialog } from '../components/ui/ConfirmDialog.tsx'
 import { MerchantRules } from '../features/rules/MerchantRules.tsx'
 import { CoveragePanel } from '../features/monthCoverage/CoveragePanel.tsx'
 import { invalidateFinance } from '../features/finance/invalidation.ts'
@@ -105,6 +106,27 @@ export function SettingsPage(): ReactNode {
   const [openingDate, setOpeningDate] = useState('2026-08-31')
   const [message, setMessage] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [categoryName, setCategoryName] = useState('')
+  const [categoryDirection, setCategoryDirection] = useState<'expense' | 'income'>('expense')
+  const [pendingAccountId, setPendingAccountId] = useState<string | null>(null)
+
+  const createCategory = useMutation({
+    mutationFn: () =>
+      apiRequest('/api/v1/categories', {
+        method: 'POST',
+        body: JSON.stringify({ name: categoryName.trim(), direction: categoryDirection }),
+      }),
+    onSuccess: async () => {
+      setCategoryName('')
+      setMessage('Category added.')
+      setError(null)
+      await invalidateFinance(queryClient)
+    },
+    onError: (reason: unknown) => {
+      setMessage(null)
+      setError(reason instanceof ApiError ? reason.message : 'Could not add the category')
+    },
+  })
 
   const createAccount = useMutation({
     mutationFn: () =>
@@ -164,8 +186,23 @@ export function SettingsPage(): ReactNode {
     createAccount.mutate()
   }
 
+  const pendingAccount = accounts.data?.accounts.find((account) => account.id === pendingAccountId)
+
   return (
     <div className="space-y-6">
+      {pendingAccount ? (
+        <ConfirmDialog
+          title="Delete account"
+          message={`Delete ${pendingAccount.name}? Accounts with transactions cannot be deleted.`}
+          confirmLabel="Delete"
+          onCancel={() => setPendingAccountId(null)}
+          onConfirm={() => {
+            const id = pendingAccount.id
+            setPendingAccountId(null)
+            removeAccount.mutate(id)
+          }}
+        />
+      ) : null}
       <section className="rounded-lg border border-slate-200 bg-white p-6">
         <h1 className="text-2xl font-semibold">Settings</h1>
         {settings.isPending ? <p className="mt-3">Loading settings...</p> : null}
@@ -321,11 +358,7 @@ export function SettingsPage(): ReactNode {
                   <button
                     className="rounded border border-danger px-3 py-1 text-danger"
                     type="button"
-                    onClick={() => {
-                      if (window.confirm(`Delete ${account.name}? Accounts with transactions cannot be deleted.`)) {
-                        removeAccount.mutate(account.id)
-                      }
-                    }}
+                    onClick={() => setPendingAccountId(account.id)}
                   >
                     Delete
                   </button>
@@ -338,6 +371,44 @@ export function SettingsPage(): ReactNode {
 
       <section className="rounded-lg border border-slate-200 bg-white p-6">
         <h2 className="text-lg font-semibold">Categories</h2>
+        <form
+          className="mt-4 grid gap-3 md:grid-cols-[1fr_180px_auto]"
+          onSubmit={(event: FormEvent<HTMLFormElement>) => {
+            event.preventDefault()
+            createCategory.mutate()
+          }}
+        >
+          <label className="text-sm">
+            Name
+            <input
+              className="mt-1 w-full rounded border border-slate-300 px-3 py-2"
+              value={categoryName}
+              onChange={(event) => setCategoryName(event.target.value)}
+              maxLength={80}
+              required
+            />
+          </label>
+          <label className="text-sm">
+            Direction
+            <select
+              className="mt-1 w-full rounded border border-slate-300 px-3 py-2"
+              value={categoryDirection}
+              onChange={(event) => setCategoryDirection(event.target.value as 'expense' | 'income')}
+            >
+              <option value="expense">Expense</option>
+              <option value="income">Income</option>
+            </select>
+          </label>
+          <div className="flex items-end">
+            <button
+              className="rounded bg-teal px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
+              type="submit"
+              disabled={createCategory.isPending}
+            >
+              {createCategory.isPending ? 'Saving...' : 'Add category'}
+            </button>
+          </div>
+        </form>
         {categories.isPending ? <p className="mt-3">Loading categories...</p> : null}
         {categories.isError ? (
           <p className="mt-3 text-danger" role="alert">

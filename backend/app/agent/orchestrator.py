@@ -4,7 +4,8 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
-from app.agent.grounding import GroundedAnswer, ground_answer
+from app.agent.dates import allowed_context_dates
+from app.agent.grounding import GroundedAnswer, extract_model_answer, ground_answer
 from app.agent.pricing import CostEstimate, estimate_cost
 from app.agent.prompts import build_system_prompt, final_instruction, limit_instruction
 from app.agent.provider import ChatMessage, LlmProvider, ProviderError, ProviderResponse, ToolCall, UsageTotals
@@ -58,6 +59,8 @@ class TurnResult:
     started_at: datetime | None = None
     finished_at: datetime | None = None
     duration_ms: int = 0
+    fallback_reason: str | None = None
+    model_reply: str | None = None
 
 
 class _Stop(Exception):
@@ -103,6 +106,7 @@ def run_turn(
     thinking_enabled: bool,
     timeout_seconds: float,
     max_retries: int,
+    grounding: str = "enforce",
 ) -> TurnResult:
     started_at = clock.now_utc()
     monotonic_start = time.monotonic()
@@ -208,17 +212,32 @@ def run_turn(
 
     if response.tool_calls:
         hit_limit = True
-        grounded = ground_answer(None, evidence, tool_assumptions=assumptions, tool_warnings=warnings)
+        grounded = _ground(None, evidence, assumptions, warnings, clock)
+        model_reply = None
     else:
-        grounded = ground_answer(response.content, evidence, tool_assumptions=assumptions, tool_warnings=warnings)
+        grounded = _ground(response.content, evidence, assumptions, warnings, clock)
+        model_reply = response.content
     status = "tool_limit" if hit_limit else "completed"
     reply = grounded.reply
     if status == "tool_limit" and "tool-call limit" not in reply.lower() and "tool limit" not in reply.lower():
         reply = "The analysis stopped because the tool-call limit was reached. " + reply
-    return _pack(
+    result = _pack(
         grounded, reply, executions, usage, started_at, clock, attempts, rounds, calls,
         provider_name, model, monotonic_start, status=status, provider_failed=False, error_code=None,
+        model_reply=model_reply,
     )
+    if grounding == "passthrough":
+        result.reply = unvalidated_reply(model_reply)
+        result.grounding_status = "passthrough"
+        result.fallback_reason = None
+    return result
+
+
+def unvalidated_reply(content: str | None) -> str:
+    answer = extract_model_answer(content)
+    if answer is not None:
+        return answer.reply
+    return content or ""
 
 
 def _messages(clock: Clock, history: list[HistoryMessage], user_message: str) -> list[ChatMessage]:
@@ -269,7 +288,7 @@ def _from_evidence(
     *,
     status: str,
 ) -> TurnResult:
-    grounded = ground_answer(None, evidence, tool_assumptions=assumptions, tool_warnings=warnings)
+    grounded = _ground(None, evidence, assumptions, warnings, clock)
     reply = grounded.reply if evidence else "The analysis stopped before any financial evidence was collected."
     if status == "tool_limit":
         reply = "The analysis stopped because the tool-call limit was reached. " + reply
@@ -337,6 +356,7 @@ def _pack(
     status: str,
     provider_failed: bool,
     error_code: str | None,
+    model_reply: str | None = None,
 ) -> TurnResult:
     return TurnResult(
         reply=reply,
@@ -363,6 +383,24 @@ def _pack(
         started_at=started_at,
         finished_at=clock.now_utc(),
         duration_ms=int((time.monotonic() - monotonic_start) * 1000),
+        fallback_reason=grounded.fallback_reason,
+        model_reply=model_reply,
+    )
+
+
+def _ground(
+    content: str | None,
+    evidence: list[EvidenceItem],
+    assumptions: list[str],
+    warnings: list[str],
+    clock: Clock,
+) -> GroundedAnswer:
+    return ground_answer(
+        content,
+        evidence,
+        tool_assumptions=assumptions,
+        tool_warnings=warnings,
+        allowed_dates=allowed_context_dates(clock.today_hk()),
     )
 
 

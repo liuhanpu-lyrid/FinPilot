@@ -43,6 +43,7 @@ export type ChatReply = {
   warnings: string[]
   trace_id: string
   status: string
+  fallback_reason?: string | null
 }
 
 export type AgentSession = {

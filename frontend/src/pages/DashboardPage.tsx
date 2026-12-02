@@ -4,13 +4,14 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Bar, BarChart, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 
+import { MetricCard } from '../components/ui/Controls.tsx'
 import { grossExpenseSlices, nextMonthStart, usageLabel } from '../features/dashboard/chartData.ts'
 import { stateLabel } from '../features/goals/display.ts'
 import { apiRequest } from '../services/api.ts'
 import type { DashboardOverview, TrendReport } from '../types/analytics.ts'
 import { formatHkd } from '../utils/money.ts'
 
-const CHART_COLORS = ['#0f766e', '#0f2744', '#b45309', '#1d4ed8', '#7c3aed', '#be123c', '#0369a1', '#3f6212']
+const CHART_COLORS = ['#0f766e', '#0f2744', '#92400e', '#1d4ed8', '#7c3aed', '#991b1b', '#0369a1', '#3f6212']
 
 export function DashboardPage(): ReactNode {
   const [month, setMonth] = useState('')
@@ -56,12 +57,12 @@ export function DashboardPage(): ReactNode {
         {overview.data ? (
           <>
             <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-              <Metric label="Income" value={formatHkd(overview.data.income_cents)} />
-              <Metric label="Gross expense" value={formatHkd(overview.data.gross_expense_cents)} />
-              <Metric label="Refunds" value={formatHkd(overview.data.refunds_cents)} />
-              <Metric label="Signed net expense" value={formatHkd(overview.data.net_expense_cents)} />
-              <Metric label="Surplus" value={formatHkd(overview.data.surplus_cents)} />
-              <Metric
+              <MetricCard label="Income" value={formatHkd(overview.data.income_cents)} />
+              <MetricCard label="Gross expense" value={formatHkd(overview.data.gross_expense_cents)} />
+              <MetricCard label="Refunds" value={formatHkd(overview.data.refunds_cents)} />
+              <MetricCard label="Signed net expense" value={formatHkd(overview.data.net_expense_cents)} />
+              <MetricCard label="Surplus" value={formatHkd(overview.data.surplus_cents)} />
+              <MetricCard
                 label={`Current balance as of ${overview.data.balance_as_of}`}
                 value={formatHkd(overview.data.tracked_balance_cents)}
               />
@@ -194,11 +195,3 @@ export function DashboardPage(): ReactNode {
   )
 }
 
-function Metric({ label, value }: { label: string; value: string }): ReactNode {
-  return (
-    <div className="rounded border border-slate-200 p-3">
-      <p className="text-xs text-slate-500">{label}</p>
-      <p className="mt-1 text-lg font-semibold">{value}</p>
-    </div>
-  )
-}

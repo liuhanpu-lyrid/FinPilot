@@ -98,6 +98,8 @@ class ChatResponse(ApiModel):
     warnings: list[str]
     trace_id: str
     status: TurnStatus
+    fallback_reason: str | None = None
+    model_reply: str | None = None
 
 
 class AgentMessage(ApiModel):

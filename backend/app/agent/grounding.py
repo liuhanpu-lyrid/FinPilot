@@ -1,6 +1,6 @@
 import json
 import re
-from datetime import date
+from datetime import date, timedelta
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -29,6 +29,21 @@ FALLBACK_NOTE = (
     "The model wording did not match the tool results, so the amounts below come directly from the financial services."
 )
 NO_EVIDENCE_NOTE = "No financial tool returned evidence for this question, so I cannot state an amount."
+GENERIC_LABELS = {
+    "statement_period",
+    "shared_historical_capacity",
+    "active_goals",
+    "scenario",
+    "historical_mean_v1",
+}
+ORIGIN_TEXT = {
+    "ledger": "ledger fact",
+    "user_assumption": "assumption",
+    "historical_estimate": "historical estimate",
+    "simulation": "simulation",
+}
+_DATE = re.compile(r"\b(\d{4}-\d{2}-\d{2})\b")
+_SENTENCE_SPLIT = re.compile(r"(?<=[.!?])\s+|\n+")
 
 
 class ModelAnswer(BaseModel):
@@ -53,6 +68,7 @@ class GroundedAnswer(BaseModel):
     warnings: list[str]
     data_periods: list[DataPeriodOut]
     data_period: PrimaryPeriod | None
+    fallback_reason: str | None = None
 
 
 def format_hkd(cents: int) -> str:
@@ -112,23 +128,38 @@ def ground_answer(
     *,
     tool_assumptions: list[str],
     tool_warnings: list[str],
+    allowed_dates: set[date] | None = None,
 ) -> GroundedAnswer:
     answer = extract_model_answer(content)
     if answer is None:
-        return _fallback(evidence, tool_assumptions, tool_warnings, answer_kind="explanation")
+        return _fallback(evidence, tool_assumptions, tool_warnings, answer_kind="explanation", reason="invalid_json")
     cited = [item for item in evidence if item.id in set(answer.cited_evidence_ids)]
     if len(cited) != len(set(answer.cited_evidence_ids)):
-        return _fallback(evidence, tool_assumptions, tool_warnings, answer_kind=answer.answer_kind)
+        return _fallback(
+            evidence, tool_assumptions, tool_warnings, answer_kind=answer.answer_kind, reason="unknown_citation"
+        )
     amounts = currency_cents(answer.reply)
-    if amounts is None:
-        return _fallback(evidence, tool_assumptions, tool_warnings, answer_kind=answer.answer_kind)
-    known = {item.amount_cents for item in evidence if item.unit == "hkd_cents" and item.amount_cents is not None}
-    if any(amount not in known for amount in amounts):
-        return _fallback(evidence, tool_assumptions, tool_warnings, answer_kind=answer.answer_kind)
+    if amounts is None or _unknown_amounts(amounts, evidence):
+        return _fallback(
+            evidence, tool_assumptions, tool_warnings, answer_kind=answer.answer_kind, reason="unknown_amount"
+        )
     if answer.answer_kind == "clarification" and amounts:
-        return _fallback(evidence, tool_assumptions, tool_warnings, answer_kind="clarification")
+        return _fallback(
+            evidence, tool_assumptions, tool_warnings, answer_kind="clarification", reason="clarification_with_amount"
+        )
     if not _kind_is_supported(answer.answer_kind, cited):
-        return _fallback(evidence, tool_assumptions, tool_warnings, answer_kind=answer.answer_kind)
+        return _fallback(
+            evidence, tool_assumptions, tool_warnings, answer_kind=answer.answer_kind, reason="kind_mismatch"
+        )
+    if _entity_amount_mismatch(answer.reply, evidence):
+        return _fallback(
+            evidence, tool_assumptions, tool_warnings, answer_kind=answer.answer_kind, reason="entity_amount_mismatch"
+        )
+    if _unsupported_date(answer.reply, evidence, allowed_dates or set()):
+        return _fallback(
+            evidence, tool_assumptions, tool_warnings, answer_kind=answer.answer_kind, reason="unsupported_date"
+        )
+    known = {item.amount_cents for item in evidence if item.unit == "hkd_cents" and item.amount_cents is not None}
     assumptions = _merge(tool_assumptions, _without_unknown_money(answer.assumptions, known))
     warnings = _merge(tool_warnings, _without_unknown_money(answer.warnings, known))
     return GroundedAnswer(
@@ -141,6 +172,7 @@ def ground_answer(
         warnings=warnings,
         data_periods=_periods(evidence),
         data_period=_primary_period(evidence),
+        fallback_reason=None,
     )
 
 
@@ -193,6 +225,7 @@ def _fallback(
     warnings: list[str],
     *,
     answer_kind: str,
+    reason: str,
 ) -> GroundedAnswer:
     kind = answer_kind if answer_kind in ANSWER_KINDS else "explanation"
     concrete = _has_concrete_evidence(evidence)
@@ -200,6 +233,7 @@ def _fallback(
         reply = NO_EVIDENCE_NOTE
         confidence = "not_applicable"
         warning_lines = list(warnings)
+        reason = "no_evidence"
     elif not concrete:
         reply = deterministic_summary(evidence, claim=False)
         confidence = _rollup(evidence)
@@ -220,6 +254,7 @@ def _fallback(
         warnings=warning_lines,
         data_periods=_periods(evidence),
         data_period=_primary_period(evidence),
+        fallback_reason=reason,
     )
 
 
@@ -246,22 +281,132 @@ def deterministic_summary(evidence: list[EvidenceItem], *, claim: bool) -> str:
     for item in evidence:
         period = _period_text(item)
         suffix = f" [{period}]" if period else ""
+        origin = ORIGIN_TEXT.get(item.origin, item.origin)
         if item.unit == "hkd_cents":
             if item.amount_cents is None:
-                lines.append(f"{item.metric}: insufficient data ({item.origin}){suffix}")
+                lines.append(f"{item.metric}: insufficient data ({origin}){suffix}")
             else:
-                lines.append(f"{item.metric}: {format_hkd(item.amount_cents)} ({item.origin}){suffix}")
+                lines.append(f"{item.metric}: {format_hkd(item.amount_cents)} ({origin}){suffix}")
         elif item.unit == "count" and item.amount_cents is not None:
             lines.append(f"{item.metric}: {item.amount_cents}{suffix}")
         elif item.text_value:
-            lines.append(f"{item.metric}: {item.text_value} ({item.origin}){suffix}")
+            lines.append(f"{item.metric}: {item.text_value} ({origin}){suffix}")
+    conclusion = portfolio_conclusion(evidence)
+    if conclusion:
+        lines.append(conclusion)
     return "\n".join(lines)
 
 
+def portfolio_conclusion(evidence: list[EvidenceItem]) -> str | None:
+    found = {
+        item.metric: item
+        for item in evidence
+        if item.metric in {"shared_capacity_cents", "active_required_per_month_cents", "aggregate_gap_cents"}
+    }
+    if len(found) < 3:
+        return None
+    shared = found["shared_capacity_cents"].amount_cents
+    required = found["active_required_per_month_cents"].amount_cents
+    gap = found["aggregate_gap_cents"].amount_cents
+    goal_bits = [
+        f"{item.period_label} {format_hkd(item.amount_cents)} per month"
+        for item in evidence
+        if item.metric == "required_per_month_cents"
+        and item.amount_cents is not None
+        and item.period_label
+        and _bindable_label(item.period_label)
+    ]
+    prefix = f"{'; '.join(goal_bits)}. " if goal_bits else ""
+    if shared is None or required is None or gap is None:
+        return prefix + "Confirmed history is insufficient, so joint feasibility is not calculated."
+    totals = (
+        f"Combined monthly requirement {format_hkd(required)}. "
+        f"Shared historical capacity {format_hkd(shared)}. "
+    )
+    if gap > 0:
+        return (
+            prefix
+            + "The confirmed historical mean does not cover these active goals at the same time. "
+            + totals
+            + f"The shortfall is {format_hkd(gap)}. This is not a guarantee."
+        )
+    return (
+        prefix
+        + "The confirmed historical mean can cover these active goals at the same time. "
+        + totals
+        + "This is not a guarantee."
+    )
+
+
 def _period_text(item: EvidenceItem) -> str:
+    parts: list[str] = []
+    if item.period_label:
+        parts.append(item.period_label)
     if item.period_start is not None and item.period_end_exclusive is not None:
-        return f"{item.period_start.isoformat()} to {item.period_end_exclusive.isoformat()} exclusive"
-    return item.period_label or ""
+        parts.append(f"{item.period_start.isoformat()} to {item.period_end_exclusive.isoformat()} exclusive")
+    return "; ".join(parts)
+
+
+def _unknown_amounts(amounts: list[int], evidence: list[EvidenceItem]) -> bool:
+    known = {item.amount_cents for item in evidence if item.unit == "hkd_cents" and item.amount_cents is not None}
+    return any(amount not in known for amount in amounts)
+
+
+def _bindable_label(label: str) -> bool:
+    text = label.strip()
+    if len(text) < 3 or text.casefold() in GENERIC_LABELS or text.startswith("as_of:"):
+        return False
+    if re.fullmatch(r"\d{4}-\d{2}(?:-\d{2})?", text):
+        return False
+    return any(character.isalpha() for character in text)
+
+
+def _entity_amount_mismatch(reply: str, evidence: list[EvidenceItem]) -> bool:
+    grouped: dict[str, set[int]] = {}
+    for item in evidence:
+        if item.unit != "hkd_cents" or item.amount_cents is None or not item.period_label:
+            continue
+        if not _bindable_label(item.period_label):
+            continue
+        grouped.setdefault(item.period_label.casefold(), set()).add(item.amount_cents)
+    if not grouped:
+        return False
+    labels = sorted(grouped, key=len, reverse=True)
+    for sentence in _SENTENCE_SPLIT.split(reply):
+        folded = sentence.casefold()
+        present = [label for label in labels if re.search(rf"(?<!\w){re.escape(label)}(?!\w)", folded)]
+        if not present:
+            continue
+        amounts = currency_cents(sentence)
+        if not amounts:
+            continue
+        allowed: set[int] = set()
+        for label in present:
+            allowed.update(grouped[label])
+        if any(amount not in allowed for amount in amounts):
+            return True
+    return False
+
+
+def _unsupported_date(reply: str, evidence: list[EvidenceItem], allowed: set[date]) -> bool:
+    permitted = set(allowed)
+    for item in evidence:
+        if item.period_start is None or item.period_end_exclusive is None:
+            continue
+        cursor = item.period_start
+        guard = 0
+        while cursor <= item.period_end_exclusive and guard < 800:
+            permitted.add(cursor)
+            cursor += timedelta(days=1)
+            guard += 1
+    for match in _DATE.findall(reply):
+        try:
+            found = date.fromisoformat(match)
+        except ValueError:
+            return True
+        if found not in permitted:
+            return True
+    return False
 
 
 def _periods(evidence: list[EvidenceItem]) -> list[DataPeriodOut]:

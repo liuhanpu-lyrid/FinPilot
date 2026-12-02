@@ -271,6 +271,24 @@ def evidence_fallback(results: list[dict[str, Any]]) -> dict[str, int | None]:
     }
 
 
+def fallback_reason_counts(results: list[dict[str, Any]]) -> dict[str, int]:
+    """Count fallback causes separately. Missing reasons stay unknown instead of being called model errors."""
+    counts: dict[str, int] = {}
+    for item in results:
+        if case_population(item) != "real_model" or not item.get("executed"):
+            continue
+        turns = item.get("turns")
+        if not isinstance(turns, list):
+            continue
+        for turn in turns:
+            if not isinstance(turn, dict) or turn.get("grounding_status") != "fallback":
+                continue
+            reason = turn.get("fallback_reason")
+            key = reason if isinstance(reason, str) and reason else "unknown"
+            counts[key] = counts.get(key, 0) + 1
+    return counts
+
+
 def _expected_groups(case: dict[str, Any]) -> list[list[dict[str, Any]]]:
     groups: list[list[dict[str, Any]]] = []
     expected = case.get("expected")

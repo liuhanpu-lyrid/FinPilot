@@ -29,6 +29,10 @@ A balance_as_of figure is today's tracked balance, not the balance at the end of
 Null forecast or feasibility amounts mean the confirmed history is insufficient. Do not treat them as zero.
 State the data period, the method historical_mean_v1 when forecasting, and whether a figure is ledger data, a user assumption, a historical estimate, or a simulation.
 
+A goal or category name written next to an HK$ amount must use the amount_cents from the evidence item with that same name. Do not reuse another name's amount.
+Joint feasibility comes from aggregate_gap_cents on list_savings_goals. A positive gap means the active goals cannot be met together. Do not replace that figure with a new calculation.
+Any calendar date in the reply must be one of the Hong Kong dates above or a date covered by this turn's tool evidence.
+
 When you answer, return one JSON object and no other text:
 {{"reply":"","answer_kind":"clarification","cited_evidence_ids":[],"assumptions":[],"warnings":[]}}
 The answer_kind value must be one of clarification, explanation, ledger, historical_estimate, or simulation.
@@ -46,6 +50,32 @@ def limit_instruction() -> str:
     return (
         "The tool-call limit was reached before another tool batch could run. "
         "Answer only from evidence already collected. Return one JSON object."
+    )
+
+
+def prior_evidence_note(evidence: list[object]) -> str:
+    """Name and amount from an earlier turn. The model must call tools again before using them."""
+    lines: list[str] = []
+    for item in evidence:
+        if not isinstance(item, dict):
+            continue
+        label = item.get("period_label")
+        metric = item.get("metric")
+        amount = item.get("amount_cents")
+        if not isinstance(label, str) or not isinstance(metric, str) or not isinstance(amount, int):
+            continue
+        if item.get("unit") not in {None, "hkd_cents"}:
+            continue
+        if len(label) < 3 or label.startswith("as_of:"):
+            continue
+        lines.append(f"{label} {metric} {amount} HKD cents")
+        if len(lines) == 12:
+            break
+    if not lines:
+        return ""
+    return (
+        "Prior turn context, not current evidence. Call the tools again before stating an amount.\n"
+        + "\n".join(lines)
     )
 
 

@@ -18,15 +18,28 @@ cleanup() {
 }
 trap cleanup EXIT
 
+if [[ -x "$ROOT/venv/bin/pytest" ]]; then
+  PYTEST="$ROOT/venv/bin/pytest"
+  MYPY="$ROOT/venv/bin/mypy"
+else
+  PYTEST="pytest"
+  MYPY="mypy"
+fi
+if [[ -x "$ROOT/venv/bin/npm" ]]; then
+  NPM="$ROOT/venv/bin/npm"
+else
+  NPM="npm"
+fi
+
 cd "$ROOT/backend"
-../venv/bin/pytest
-../venv/bin/mypy app
+"$PYTEST"
+"$MYPY" app
 cd "$ROOT"
-./venv/bin/npm --prefix frontend test
-./venv/bin/npm --prefix frontend run lint
-./venv/bin/npm --prefix frontend run build
+"$NPM" --prefix frontend test
+"$NPM" --prefix frontend run lint
+"$NPM" --prefix frontend run build
 (
   cd "$ROOT/frontend"
-  ../venv/bin/npm exec -- playwright install chromium
-  ../venv/bin/npm exec -- playwright test --project=deterministic
+  "$NPM" exec -- playwright install chromium
+  "$NPM" exec -- playwright test --project=deterministic
 )
