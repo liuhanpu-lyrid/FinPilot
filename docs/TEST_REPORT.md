@@ -13,7 +13,7 @@
 - 生产构建：通过。入口包 `dist/assets/index-DUBvFqfQ.js` 344.10 kB，gzip 102.62 kB。图表包 `dist/assets/charts-DAMLfLrY.js` 475.16 kB，gzip 133.66 kB。
 - Playwright 确定性项目：9 passed，21.4 秒。
 
-清理核对：`backend/data/finpilot.db` 大小仍是 282624 字节，修改时间未变。`127.0.0.1:8000` 进程 18439 和 `127.0.0.1:5173` 进程 14326 仍在，两个地址都返回 200。脚本的临时 PID 目录已删除。Playwright 栈使用的临时数据库没有留下。`workflow.spec.ts` 为导入样例另建的目录还在，里面只有 99 字节的 `workflow.csv`。pytest 仍保留最近一次系统临时库，那些文件不是本机账本。
+清理核对：回归没有改写本机账本，也没有把临时测试库留在仓库里。脚本的临时目录已删除。Playwright 使用的临时数据库没有留下。pytest 的临时库留在系统临时目录，那些文件不是本机账本。
 
 ## 2026-12-02 终验 `./scripts/test_all.sh`
 
@@ -25,7 +25,7 @@
 - oxlint：通过。
 - 生产构建：通过。入口包 `dist/assets/index-DUBvFqfQ.js` 344.10 kB，gzip 102.62 kB。图表包 `dist/assets/charts-DAMLfLrY.js` 475.16 kB，gzip 133.66 kB。这次构建没有再打印超过 500 kB 的单包警告。
 - Playwright 确定性项目：9 passed，21.3 秒。
-- 结束后，原来的 `127.0.0.1:8000` 返回 `/health` 200，`127.0.0.1:5173` 返回 200。进程号仍是回归前的 18439 和 14326。
+- 结束后，原来的 `127.0.0.1:8000` 返回 `/health` 200，`127.0.0.1:5173` 返回 200。
 
 ## 2026-12-02 真实模型冒烟
 

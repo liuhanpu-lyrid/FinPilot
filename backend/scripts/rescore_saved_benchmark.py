@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
+import argparse
 import json
-import sqlite3
+import os
+import sys
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
 BACKEND = Path(__file__).resolve().parents[1]
-import sys
 
 sys.path.insert(0, str(BACKEND))
 
@@ -23,29 +25,60 @@ from app.agent.evaluation import (  # noqa: E402
 EVAL_ROOT = BACKEND / "data" / "evaluation"
 QUESTIONS = json.loads((BACKEND / "data" / "agent_benchmark.json").read_text())["questions"]
 QUESTION_BY_ID = {item["id"]: item for item in QUESTIONS}
-RECOVERY = {
-    "initial": [
-        Path("/var/folders/df/38_gq5b511x3ty6xznf9m61m0000gn/T/finpilot-bench-6l9w714d/bench.db"),
-        Path("/var/folders/df/38_gq5b511x3ty6xznf9m61m0000gn/T/finpilot-bench-wy5htu7s/bench.db"),
-    ],
-    "post-fix": [
-        Path("/var/folders/df/38_gq5b511x3ty6xznf9m61m0000gn/T/finpilot-bench-xflbxim4/bench.db"),
-        Path("/var/folders/df/38_gq5b511x3ty6xznf9m61m0000gn/T/finpilot-bench-u5zwwlv2/bench.db"),
-    ],
-}
-SECRET_NEEDLES = ("sk-", "Bearer ", "FINPILOT_LLM_API_KEY", "api_key")
+PUBLISHED_DIRECTORIES = (
+    "initial",
+    "post-fix",
+    "initial-rescored",
+    "post-fix-rescored",
+    "holdout-comparative",
+)
 
 
 def main() -> int:
+    parser = argparse.ArgumentParser(description="Rescore saved benchmark traces offline. This script does not call a model.")
+    parser.add_argument(
+        "--output-dir",
+        type=Path,
+        help="Write a new rescore here. The default is backend/data/evaluation/rescore-runs/<UTC timestamp>.",
+    )
+    parser.add_argument(
+        "--overwrite-published",
+        action="store_true",
+        help="Replace initial-rescored, post-fix-rescored, and comparison.md. Requires FINPILOT_RESCORE_CONFIRM=1.",
+    )
+    args = parser.parse_args()
+    if args.overwrite_published and args.output_dir is not None:
+        print("Choose either --output-dir or --overwrite-published.", file=sys.stderr)
+        return 2
+    if args.overwrite_published and os.environ.get("FINPILOT_RESCORE_CONFIRM") != "1":
+        print(
+            "Refusing to overwrite published evaluation outputs. Set FINPILOT_RESCORE_CONFIRM=1 to authorize it.",
+            file=sys.stderr,
+        )
+        return 2
+    if args.overwrite_published:
+        output = EVAL_ROOT
+    else:
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+        output = (args.output_dir or (EVAL_ROOT / "rescore-runs" / stamp)).resolve()
+        if _touches_published(output):
+            print(f"Refusing to write rescore output into published evaluation files: {_display(output)}", file=sys.stderr)
+            return 2
+        if output.exists() and any(output.iterdir()):
+            print(f"Refusing to write into a non-empty directory: {_display(output)}", file=sys.stderr)
+            return 2
     initial_traces = _traces("initial")
     postfix_traces = _traces("post-fix")
     initial_original = json.loads((EVAL_ROOT / "initial" / "results.json").read_text())
     postfix_original = json.loads((EVAL_ROOT / "post-fix" / "results.json").read_text())
     initial_rows = _score("initial", initial_traces, initial_original)
     postfix_rows = _score("post-fix", postfix_traces, postfix_original)
-    initial_summary = _finish("initial-rescored", initial_rows, "Initial outputs rescored with the revised evaluator. No model call.")
-    postfix_summary = _finish("post-fix-rescored", postfix_rows, "Post-fix outputs scored with the revised evaluator. No model call.")
-    (EVAL_ROOT / "comparison.md").write_text(_comparison(initial_original, postfix_original, initial_rows, postfix_rows, initial_summary, postfix_summary))
+    initial_summary = _finish(output, "initial-rescored", initial_rows, "Initial outputs rescored with the revised evaluator. No model call.")
+    postfix_summary = _finish(output, "post-fix-rescored", postfix_rows, "Post-fix outputs scored with the revised evaluator. No model call.")
+    (output / "comparison.md").write_text(
+        _comparison(initial_original, postfix_original, initial_rows, postfix_rows, initial_summary, postfix_summary)
+    )
+    print(f"wrote {output}")
     print(f"initial-rescored completion {initial_summary['task_completion']}")
     print(f"post-fix-rescored completion {postfix_summary['task_completion']}")
     print(f"fallback initial {initial_summary['evidence_fallback']}")
@@ -53,84 +86,29 @@ def main() -> int:
     return 0
 
 
+def _display(path: Path) -> str:
+    try:
+        return str(path.resolve().relative_to(BACKEND.parent.resolve()))
+    except ValueError:
+        return path.name
+
+
+def _touches_published(path: Path) -> bool:
+    resolved = path.resolve()
+    for name in PUBLISHED_DIRECTORIES:
+        published = (EVAL_ROOT / name).resolve()
+        if resolved == published or published in resolved.parents or resolved in published.parents:
+            return True
+    return resolved == (EVAL_ROOT / "comparison.md").resolve()
+
+
 def _traces(label: str) -> dict[str, Any]:
     path = EVAL_ROOT / label / "traces.json"
-    if path.exists():
-        return json.loads(path.read_text())
-    payload = _export(label)
-    rendered = json.dumps(payload, indent=2, ensure_ascii=False)
-    for needle in SECRET_NEEDLES:
-        if needle in rendered:
-            raise RuntimeError(f"refusing to write traces containing {needle}")
-    path.write_text(rendered + "\n")
-    return payload
-
-
-def _export(label: str) -> dict[str, Any]:
-    cases: dict[str, Any] = {}
-    tool_calls = 0
-    for database in RECOVERY[label]:
-        if not database.exists():
-            raise RuntimeError(f"saved benchmark database is missing: {database}")
-        connection = sqlite3.connect(f"file:{database}?mode=ro", uri=True)
-        connection.row_factory = sqlite3.Row
-        for session in connection.execute("SELECT id, title FROM agent_sessions"):
-            if session["title"] == "missing-key":
-                continue
-            messages = list(
-                connection.execute(
-                    "SELECT role, content, status, reply_json FROM agent_messages WHERE session_id=? ORDER BY created_at, id",
-                    (session["id"],),
-                )
-            )
-            runs = list(
-                connection.execute(
-                    "SELECT * FROM agent_runs WHERE session_id=? ORDER BY started_at, trace_id",
-                    (session["id"],),
-                )
-            )
-            assistants = [item for item in messages if item["role"] == "assistant"]
-            turns = []
-            for index, message in enumerate(assistants):
-                reply = json.loads(message["reply_json"]) if message["reply_json"] else {}
-                run = runs[index] if index < len(runs) else None
-                names = list(reply.get("used_tools") or [])
-                tool_calls += len(names)
-                evidence = [
-                    {
-                        "metric": item.get("metric"),
-                        "amount_cents": item.get("amount_cents"),
-                        "period_label": item.get("period_label"),
-                        "origin": item.get("origin"),
-                        "source_tool": item.get("source_tool"),
-                    }
-                    for item in reply.get("evidence") or []
-                    if isinstance(item, dict)
-                ]
-                turns.append(
-                    {
-                        "grounding_status": reply.get("grounding_status"),
-                        "used_tools": names,
-                        "evidence": evidence,
-                        "reply": message["content"],
-                        "provider_failed": message["status"] != "completed" or bool(run and run["error_code"]),
-                        "model_reply_recovered": False,
-                        "provider_requests": None if run is None else run["provider_request_count"],
-                        "prompt_tokens": None if run is None else run["prompt_tokens"],
-                        "completion_tokens": None if run is None else run["completion_tokens"],
-                        "total_tokens": None if run is None else run["total_tokens"],
-                        "estimated_cost_usd_upper": None if run is None else run["estimated_cost_usd_upper"],
-                    }
-                )
-            cases[session["title"]] = {"turns": turns}
-        connection.close()
-    return {
-        "label": label,
-        "source": "Recovered from the benchmark process temporary SQLite. The database is not in the repository. The original model text was not stored; reply is the final system response.",
-        "model_reply_recovered": False,
-        "tool_calls": tool_calls,
-        "cases": cases,
-    }
+    if not path.is_file():
+        raise RuntimeError(
+            f"Published trace file is required: {path}. This repository does not include temporary benchmark databases."
+        )
+    return json.loads(path.read_text())
 
 
 def _score(label: str, traces: dict[str, Any], original: dict[str, Any]) -> list[dict[str, Any]]:
@@ -238,7 +216,7 @@ def _carried(case: dict[str, Any], previous: dict[str, Any], *, executed: bool, 
     return row
 
 
-def _finish(label: str, rows: list[dict[str, Any]], note: str) -> dict[str, Any]:
+def _finish(root: Path, label: str, rows: list[dict[str, Any]], note: str) -> dict[str, Any]:
     summary = aggregate(rows)
     summary["label"] = label
     summary["model"] = "deepseek-flash"
@@ -246,7 +224,7 @@ def _finish(label: str, rows: list[dict[str, Any]], note: str) -> dict[str, Any]
     summary["model_called"] = False
     summary["note"] = note
     summary["estimated_cost_usd_upper"] = _money(rows)
-    directory = EVAL_ROOT / label
+    directory = root / label
     directory.mkdir(parents=True, exist_ok=True)
     (directory / "results.json").write_text(json.dumps({"summary": summary, "cases": rows}, indent=2, ensure_ascii=False) + "\n")
     (directory / "results.md").write_text(_markdown(summary, rows))

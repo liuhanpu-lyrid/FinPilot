@@ -18,13 +18,14 @@ else
   exit 1
 fi
 
-rsync -a \
-  --exclude venv \
-  --exclude node_modules \
-  --exclude .env \
-  --exclude .git \
-  --exclude 'backend/data/*.db' \
-  "$ROOT/" "$DEST/"
+mkdir -p "$DEST"
+git -C "$ROOT" ls-files -z | rsync -a --files-from=- --from0 "$ROOT/" "$DEST/"
+for forbidden in plan.md docs/PRD.md docs/PROGRESS.md docs/HANDOFF.md docs/delivery/SLIDES.md docs/delivery/REFLECTION.md .cursor; do
+  if [[ -e "$DEST/$forbidden" ]]; then
+    echo "clean tree contains $forbidden" >&2
+    exit 1
+  fi
+done
 
 "$PYTHON_BIN" -m venv "$DEST/venv"
 "$DEST/venv/bin/python" -m pip install -r "$DEST/backend/requirements.txt"

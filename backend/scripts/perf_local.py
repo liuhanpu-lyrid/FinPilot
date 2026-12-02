@@ -5,7 +5,7 @@ Run from the repository root:
     ./venv/bin/python backend/scripts/perf_local.py
 
 The script writes only under a temporary directory. It does not open
-backend/data/finpilot.db. Targets come from plan.md: a 1,000-row preview
+backend/data/finpilot.db. The recorded targets are a 1,000-row preview
 under 5 seconds, and dashboard overview under 1 second for 200 and 1,000 rows.
 A missed target is reported in the JSON and does not by itself fail the process.
 """
