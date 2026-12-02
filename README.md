@@ -31,7 +31,7 @@
 
 FinPilot AI is a local personal-finance application for Hong Kong students and early-career users. It imports HKD transactions, calculates budgets, savings, and cash-flow forecasts in deterministic Python, and lets a tool-calling model explain those results. Financial amounts shown by the advisor come from the same services as the dashboard. When the model text does not match that evidence, the application replaces it with a deterministic summary.
 
-Release `v1.0.0` is commit [`274d6271f1ddb13768d0f66c510034c2581962c5`](https://github.com/liuhanpu-lyrid/FinPilot/commit/274d6271f1ddb13768d0f66c510034c2581962c5). The interface is English. Business dates use `Asia/Hong_Kong`. The currency is HKD only.
+Release `v1.0.0` is commit [`274d6271f1ddb13768d0f66c510034c2581962c5`](https://github.com/liuhanpu-lyrid/FinPilot/commit/274d6271f1ddb13768d0f66c510034c2581962c5). That tag is immutable. The interface is English. Business dates use `Asia/Hong_Kong`. The currency is HKD only.
 
 ## Overview
 
@@ -44,6 +44,8 @@ Without a model key, every financial page still works. The advisor input is disa
 ## Product Showcase
 
 The screenshots below come from the running application. Playwright drove an isolated temporary database, loaded the synthetic demo seed, and added two November 2026 budgets plus one savings goal. The fixed business date for this capture is 2026-12-02. The local `backend/data/finpilot.db` file was not opened for writing. The advisor frames use the deterministic browser fixture, not a paid model call.
+
+These images were added on `main` after the immutable `v1.0.0` software tag. Checking out that tag reproduces the released application and does not include this showcase.
 
 The demo ledger spends more than it receives, largely on housing and education, so the tracked balance is negative. That balance is the API result for this synthetic ledger.
 
@@ -237,7 +239,7 @@ The default regression and the paid provider checks are separate.
 | oxlint and production build | Passed |
 | Playwright, deterministic project | 9 passed, 21.4 seconds |
 
-The Starlette warning comes from `httpx==0.29.0` inside `TestClient`. The assertions passed, and the release did not upgrade the dependency to hide it. GitHub Actions runs this same command on Ubuntu with Python 3.11, Node.js 26, and an empty model key. The release handoff records that the `v1.0.0` tag was created only after that required check passed.
+The Starlette warning comes from `httpx==0.29.0` inside `TestClient`. The assertions passed, and the release did not upgrade the dependency to hide it. GitHub Actions runs this same command on Ubuntu with Python 3.11, Node.js 26, and an empty model key. The `v1.0.0` tag was created only after that required check passed.
 
 One separate real-provider browser smoke passed on 2026-12-02. It checked an isolated ledger, a balance of HK$30,100.00, tool evidence of 3,010,000 cents, a non-empty DeepSeek tool trace, and an unchanged ledger. Its request count was not stored, so it is not reported as zero.
 
@@ -260,6 +262,8 @@ Requirements on the verified Mac:
 - Python 3.11. The recorded interpreter was 3.11.16 from Homebrew. System Python 3.9 is not used.
 - Network access for the first dependency installation.
 - A DeepSeek key only if you want live advisor answers. The ledger and `./scripts/test_all.sh` do not need one.
+
+The commands below reproduce the released application at tag `v1.0.0`. The showcase screenshots in this README were committed on `main` after that tag, so a checkout of the tag does not contain `docs/assets`.
 
 ```bash
 git clone https://github.com/liuhanpu-lyrid/FinPilot.git
@@ -323,10 +327,12 @@ Saved evaluations can be inspected or rescored offline:
 
 ```bash
 ./venv/bin/python backend/scripts/comparative_eval.py
-cd backend && ../venv/bin/python scripts/rescore_saved_benchmark.py
+./venv/bin/python backend/scripts/rescore_saved_benchmark.py
 ```
 
 The comparative command prints the frozen hashes and does not call a model. A paid rerun requires `--execute` and `FINPILOT_EVAL_CONFIRM=1`, and it is capped at 220 requests and 1.00 USD. The published v1.0.0 results do not depend on running it again.
+
+The rescore command reads the saved traces and writes a new directory under `backend/data/evaluation/rescore-runs/`. It does not replace `initial/`, `post-fix/`, `initial-rescored/`, `post-fix-rescored/`, `holdout-comparative/`, or `comparison.md`. Replacing those published outputs requires both `--overwrite-published` and `FINPILOT_RESCORE_CONFIRM=1`.
 
 Optional recorded checks, neither of which calls a model:
 
@@ -353,12 +359,11 @@ Copy [`.env.example`](.env.example). The values below are the supported server s
 | `FINPILOT_LLM_MAX_RETRIES` | Default 1. The retry counts toward the 4-request turn limit. |
 | `FINPILOT_LLM_THINKING` | `disabled` or `enabled`. The verified default is `disabled`. |
 
-Benchmark and evaluation scripts also read `FINPILOT_BENCH_LABEL`, `FINPILOT_BENCH_MAX_REQUESTS`, `FINPILOT_BENCH_MAX_USD`, `FINPILOT_BENCH_CONCURRENCY`, `FINPILOT_EVAL_CONFIRM`, `FINPILOT_EVAL_MAX_REQUESTS`, `FINPILOT_EVAL_MAX_USD`, and `FINPILOT_E2E_REAL`. Leave them unset for normal use. `FINPILOT_EVAL_CAPTURE=1` stores sanitized model text only when `FINPILOT_ENV=test`.
+Benchmark and evaluation scripts also read `FINPILOT_BENCH_LABEL`, `FINPILOT_BENCH_MAX_REQUESTS`, `FINPILOT_BENCH_MAX_USD`, `FINPILOT_BENCH_CONCURRENCY`, `FINPILOT_EVAL_CONFIRM`, `FINPILOT_EVAL_MAX_REQUESTS`, `FINPILOT_EVAL_MAX_USD`, `FINPILOT_E2E_REAL`, and `FINPILOT_RESCORE_CONFIRM`. Leave them unset for normal use. `FINPILOT_EVAL_CAPTURE=1` stores sanitized model text only when `FINPILOT_ENV=test`. `FINPILOT_RESCORE_CONFIRM=1` is required together with `--overwrite-published` before a rescore can replace published outputs.
 
 ## Project Structure
 
 ```text
-plan.md                         Implementation specification
 README.md
 backend/app/services/           Ledger, analytics, budgets, goals, forecast
 backend/app/agent/              Orchestrator, tools, grounding, providers
@@ -376,8 +381,6 @@ scripts/                        Regression, agent benchmark, clean install
 
 ## Documentation
 
-- [Product requirements](docs/PRD.md)
-- [Implementation plan](plan.md)
 - [Architecture](docs/ARCHITECTURE.md)
 - [Decision record](docs/DECISIONS.md)
 - [API guide](docs/API.md) and [OpenAPI document](docs/openapi.json)

@@ -1,6 +1,6 @@
 """Independent arithmetic for the frozen holdout ledger.
 
-These formulas follow plan.md and do not call the financial services.
+These formulas are the frozen oracle for holdout_v1. They do not call the financial services.
 """
 
 from __future__ import annotations

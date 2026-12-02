@@ -270,7 +270,18 @@ test-results/
 # macOS
 .DS_Store
 
-# IDE
+# IDE and local agent context
 .idea/
 .vscode/
-.cursor/plans/
+.cursor/
+
+# Author-local development notes. Not required to install, run, or test.
+/plan.md
+/docs/PRD.md
+/docs/PROGRESS.md
+/docs/HANDOFF.md
+/docs/delivery/SLIDES.md
+/docs/delivery/REFLECTION.md
+
+# New offline rescore runs. Published evaluation files stay tracked.
+/backend/data/evaluation/rescore-runs/
