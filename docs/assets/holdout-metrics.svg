@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 560" role="img" aria-labelledby="chart-title chart-desc">
+  <title id="chart-title">Holdout comparative results</title>
+  <desc id="chart-desc">Task completion out of 24 is A 20, B 8, C 15, D 14. Final numerical accuracy out of 19 is A 0, B 17, C 13, D 15.</desc>
+  <rect width="960" height="560" fill="#f8fafc"/>
+  <text x="40" y="42" fill="#0f2744" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="22" font-weight="700">Holdout comparative results</text>
+  <text x="40" y="68" fill="#475569" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="14">One frozen 24-case run on 2 December 2026. Group D did not lead every metric.</text>
+
+  <text x="40" y="112" fill="#0f2744" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="15" font-weight="700">Task completion</text>
+  <text x="500" y="112" fill="#0f2744" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="15" font-weight="700">Final numerical accuracy</text>
+  <text x="40" y="132" fill="#64748b" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12">Applicable cases: 24</text>
+  <text x="500" y="132" fill="#64748b" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12">Applicable cases: 19</text>
+
+  <g font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#0f2744">
+    <text x="40" y="176">A</text>
+    <rect x="70" y="160" width="333" height="22" rx="4" fill="#e2e8f0"/>
+    <rect x="70" y="160" width="278" height="22" rx="4" fill="#64748b"/>
+    <text x="412" y="176">20/24</text>
+
+    <text x="40" y="216">B</text>
+    <rect x="70" y="200" width="333" height="22" rx="4" fill="#e2e8f0"/>
+    <rect x="70" y="200" width="111" height="22" rx="4" fill="#94a3b8"/>
+    <text x="412" y="216">8/24</text>
+
+    <text x="40" y="256">C</text>
+    <rect x="70" y="240" width="333" height="22" rx="4" fill="#e2e8f0"/>
+    <rect x="70" y="240" width="208" height="22" rx="4" fill="#0f2744"/>
+    <text x="412" y="256">15/24</text>
+
+    <text x="40" y="296">D</text>
+    <rect x="70" y="280" width="333" height="22" rx="4" fill="#e2e8f0"/>
+    <rect x="70" y="280" width="194" height="22" rx="4" fill="#0f766e"/>
+    <text x="412" y="296">14/24</text>
+
+    <text x="500" y="176">A</text>
+    <rect x="530" y="160" width="333" height="22" rx="4" fill="#e2e8f0"/>
+    <text x="872" y="176">0/19</text>
+
+    <text x="500" y="216">B</text>
+    <rect x="530" y="200" width="333" height="22" rx="4" fill="#e2e8f0"/>
+    <rect x="530" y="200" width="298" height="22" rx="4" fill="#94a3b8"/>
+    <text x="872" y="216">17/19</text>
+
+    <text x="500" y="256">C</text>
+    <rect x="530" y="240" width="333" height="22" rx="4" fill="#e2e8f0"/>
+    <rect x="530" y="240" width="228" height="22" rx="4" fill="#0f2744"/>
+    <text x="872" y="256">13/19</text>
+
+    <text x="500" y="296">D</text>
+    <rect x="530" y="280" width="333" height="22" rx="4" fill="#e2e8f0"/>
+    <rect x="530" y="280" width="263" height="22" rx="4" fill="#0f766e"/>
+    <text x="872" y="296">15/19</text>
+  </g>
+
+  <g font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#334155">
+    <text x="40" y="360">A Plain LLM, question only.</text>
+    <text x="40" y="384">B Context-based LLM, frozen ledger JSON, no tools.</text>
+    <text x="40" y="408">C Tool-augmented LLM, read-only tools, validation not applied.</text>
+    <text x="40" y="432">D Full FinPilot AI, read-only tools, evidence validation, and deterministic fallback.</text>
+    <text x="40" y="472">Group D unsupported-amount check: 24/24. Final numerical accuracy: 15/19. Strict task completion: 14/24.</text>
+    <text x="40" y="496">Evidence fallback: 16/28 turns. Tool selection for C and D: 24/24. Counted model requests: 126, not 164.</text>
+    <text x="40" y="528" fill="#64748b" font-size="12">Bar length is the pass count divided by the applicable denominator. Numerical pass means the expected HK$ text occurred.</text>
+  </g>
+</svg>

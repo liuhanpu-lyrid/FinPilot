@@ -1,21 +1,273 @@
-# FinPilot AI
+<p align="center">
+  <img src="docs/assets/logo.svg" alt="FinPilot AI logo" width="72" height="72">
+</p>
 
-面向香港学生和初入职场用户的本地单用户港币账本。当前功能包括健康检查、账户基准、分类、交易、退款、成对转账的创建和编辑、CSV 预览导入、商户分类、Dashboard、分类预算、月份覆盖确认、储蓄目标、历史均值现金流预测、储蓄模拟，以及只读 AI 顾问。产品版本是 v1.0.0。`v0.5.0` 仍指向 M4。发布说明在 `docs/delivery/RELEASE_NOTES.md`。
+<h1 align="center">FinPilot AI</h1>
 
-界面语言是英文。业务时区是 `Asia/Hong_Kong`，货币是 HKD。没有模型密钥时，已实现的财务功能仍然可用。AI 顾问页面会说明密钥缺失，聊天接口返回 503。
+<p align="center">An Evidence-Grounded Personal Finance Management Agent</p>
 
-## 环境隔离
+<p align="center"><strong>Understand your finances. Plan your future. Trust the numbers.</strong></p>
 
-Python 3.11 和 Node.js 都安装在仓库根目录的 `./venv` 中，不写入系统解释器。`venv/` 已被 Git 忽略。前端包安装在 `frontend/node_modules/`，同样只存在于本仓库并被忽略。
+<p align="center">
+  <a href="https://github.com/liuhanpu-lyrid/FinPilot/releases/tag/v1.0.0"><img alt="Release v1.0.0" src="https://img.shields.io/badge/release-v1.0.0-0f766e"></a>
+  <a href="https://github.com/liuhanpu-lyrid/FinPilot/actions/workflows/ci.yml"><img alt="GitHub Actions CI" src="https://github.com/liuhanpu-lyrid/FinPilot/actions/workflows/ci.yml/badge.svg"></a>
+  <img alt="Python 3.11" src="https://img.shields.io/badge/Python-3.11-0f2744">
+  <img alt="FastAPI" src="https://img.shields.io/badge/FastAPI-009688">
+  <img alt="React" src="https://img.shields.io/badge/React-149ECA">
+  <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-3178C6">
+  <img alt="SQLite" src="https://img.shields.io/badge/SQLite-003B57">
+</p>
 
-已验证的本地运行时：
+<p align="center">
+  <a href="#overview">Overview</a> ·
+  <a href="#product-showcase">Product</a> ·
+  <a href="#key-features">Features</a> ·
+  <a href="#system-architecture">Architecture</a> ·
+  <a href="#ai-agent-workflow">Agent</a> ·
+  <a href="#experimental-evaluation">Evaluation</a> ·
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#documentation">Docs</a>
+</p>
 
-- Python 3.11.16，解释器来自 Homebrew，虚拟环境位于 `./venv`
-- Node.js v26.14.0 与 npm 11.21.3，由 `nodeenv` 安装到同一个 `./venv`
+FinPilot AI is a local personal-finance application for Hong Kong students and early-career users. It imports HKD transactions, calculates budgets, savings, and cash-flow forecasts in deterministic Python, and lets a tool-calling model explain those results. Financial amounts shown by the advisor come from the same services as the dashboard. When the model text does not match that evidence, the application replaces it with a deterministic summary.
 
-## 安装
+Release `v1.0.0` is commit [`274d6271f1ddb13768d0f66c510034c2581962c5`](https://github.com/liuhanpu-lyrid/FinPilot/commit/274d6271f1ddb13768d0f66c510034c2581962c5). The interface is English. Business dates use `Asia/Hong_Kong`. The currency is HKD only.
 
-在仓库根目录执行：
+## Overview
+
+A general chat model can sound confident about a balance it has never seen. FinPilot separates the two jobs. The ledger, import pipeline, dashboard, budgets, goals, simulator, and forecast are ordinary application code. The model selects read-only tools and writes an explanation. It does not receive a database session, and it does not calculate the authoritative totals.
+
+The product is a single-user application bound to `127.0.0.1`. It is suitable for a local ledger and a reproducible course demonstration. It does not connect to a bank, place trades, convert currencies, authenticate multiple users, or deploy as a public service.
+
+Without a model key, every financial page still works. The advisor input is disabled and `POST /api/v1/agent/chat` returns 503.
+
+## Product Showcase
+
+The screenshots below come from the running application. Playwright drove an isolated temporary database, loaded the synthetic demo seed, and added two November 2026 budgets plus one savings goal. The fixed business date for this capture is 2026-12-02. The local `backend/data/finpilot.db` file was not opened for writing. The advisor frames use the deterministic browser fixture, not a paid model call.
+
+The demo ledger spends more than it receives, largely on housing and education, so the tracked balance is negative. That balance is the API result for this synthetic ledger.
+
+![Dashboard for November 2026, with category spending and a six-month trend](docs/assets/dashboard-desktop.png)
+
+![November budgets, including an 80 percent housing warning, and shared savings capacity](docs/assets/budgets-desktop.png)
+
+![Advisor evidence cards for last month's signed net expense. The reply text is the browser fixture, and the amounts come from the financial services.](docs/assets/advisor-evidence-desktop.png)
+
+![Dashboard at a 390 by 844 viewport](docs/assets/dashboard-mobile.png)
+
+Additional captures from the same ledger:
+
+- [Transaction ledger](docs/assets/transactions-desktop.png)
+- [CSV preview with invalid rows, a duplicate external ID, and a suspected transfer](docs/assets/import-wizard-desktop.png)
+- [Savings goal and historical-mean forecast](docs/assets/savings-goals-desktop.png)
+- [What-if simulator result](docs/assets/savings-simulator-desktop.png)
+- [Expanded tool trace for the fixture](docs/assets/advisor-trace-desktop.png)
+- [Account baseline and categories](docs/assets/settings-desktop.png). The capture server used the test-only browser provider, so a model-status row in that session is not a production key.
+
+The advisor fixture identifies itself as `browser-fixture`. Its reply lists evidence labels directly. The evidence cards and tool trace are still produced by the read-only financial tools. A production response from DeepSeek is not shown here.
+
+## Key Features
+
+FinPilot keeps one local HKD ledger.
+
+- **Accounts and transactions.** Opening balances, income, expenses, and filters are stored as integer cents. The dashboard separates the selected month from the current tracked balance.
+- **Refunds and transfers.** A refund cannot exceed the remaining amount of its original expense. A transfer is created, edited, and deleted as one pair. The two accounts cannot be changed after creation.
+- **CSV import.** Inspect headers, map columns, preview, and commit are separate steps. Preview does not post transactions. A repeated commit of the same batch returns the original summary. Strong duplicates use a non-empty external ID. Weak fingerprints warn and wait for an explicit decision.
+- **Classification.** A manual category wins. Otherwise an active user merchant rule wins, then a built-in rule. If none match, the transaction stays in Uncategorized. Import classification does not call the model.
+- **Budgets.** Expense categories have a monthly limit. Status uses integer-cent thresholds: warning from 80 percent, at limit at 100 percent, and over budget above that. The displayed percentage is rounded separately and does not decide the status.
+- **Month completeness.** A forecast month counts only after every applicable account is explicitly confirmed. Transaction history alone does not make a month complete.
+- **Savings goals.** Allocations are reservations. They do not create transactions or change account balances. Monthly need uses integer ceiling division.
+- **Cash-flow forecast.** `historical_mean_v1` averages the signed surplus of up to three confirmed months inside the last three ended calendar months. With no eligible month, the numeric forecast is null.
+- **What-if simulation.** A scenario can adjust income and category spending. It is not saved, and a category reduction cannot exceed that category's historical cap.
+- **Read-only advisor.** Ten tools call the financial services. The production chat request accepts only a session and a message.
+
+Suspected transfers in a CSV are excluded and then entered through the transfer form. There is no bank feed.
+
+## System Architecture
+
+```mermaid
+flowchart LR
+  UI["React UI"] --> API["FastAPI /api/v1"]
+  API --> Services["Deterministic financial services"]
+  Services --> DB["SQLite"]
+  API --> Orchestrator["Agent orchestrator"]
+  Orchestrator --> Gateway["DeepSeek-compatible gateway"]
+  Orchestrator --> Tools["Read-only tool registry"]
+  Tools --> Services
+  Orchestrator --> Grounding["Evidence validation and fallback"]
+```
+
+The browser talks only to FastAPI. REST handlers and agent tools call the same Python services, so a dashboard total and a tool result use one implementation. Tool execution opens a short database session and rolls it back. The orchestrator does not hold that session while it waits for the model, and the model never receives a SQL connection.
+
+The default provider is DeepSeek Chat Completions at `https://api.deepseek.com`, model `deepseek-flash`, with thinking disabled. The provider is configurable. Chat is not streamed. The model key stays in the server environment.
+
+```mermaid
+flowchart TD
+  Message["User message"] --> Persist["Persist the message and open a trace"]
+  Persist --> Model["Request a completion with tool schemas"]
+  Model --> Decision{"Tool call still inside the limits?"}
+  Decision -->|Yes| Validate["Reject unknown tools and invalid arguments"]
+  Validate --> Read["Open a short read-only session"]
+  Read --> Service["Call the shared financial service"]
+  Service --> Close["Return evidence and roll back"]
+  Close --> Model
+  Decision -->|Final answer| Check["Check amounts, entity bindings, and dates"]
+  Check -->|Supported| Keep["Return the grounded reply"]
+  Check -->|Not supported| Fallback["Replace the reply with a deterministic summary"]
+```
+
+## AI Agent Workflow
+
+The registered tools are:
+
+| Tool | What it reads |
+|---|---|
+| `get_financial_snapshot` | Income, gross expense, refunds, signed net expense, and surplus for a half-open date range |
+| `list_transactions` | At most 100 ledger rows, without using a truncated page as a total |
+| `summarize_spending` | Category, month, or merchant totals |
+| `get_budget_status` | Saved budgets for one month |
+| `forecast_cashflow` | One to twelve months under `historical_mean_v1` |
+| `simulate_savings_plan` | An unsaved scenario keyed by category ID |
+| `get_saved_goal` | One goal, including its monthly requirement |
+| `list_savings_goals` | Goals and their shared historical capacity |
+| `list_accounts` | Account IDs and tracked balances |
+| `list_categories` | Category IDs used by later tools |
+
+One turn allows at most 4 model requests, 3 tool rounds, and 6 tool calls, including failures and the single permitted retry. The last model request asks for the final answer with tools disabled. Arguments are validated locally with Pydantic, and unexpected fields are rejected. The prompt carries the system instruction, at most 12 earlier messages, and the current message. Earlier messages are also limited to 24,000 characters. Figures from those earlier turns are not treated as fresh evidence.
+
+After the model answers, grounding checks the reply against the current turn:
+
+- Every HKD amount must match evidence returned by a tool.
+- A goal or category name must stay paired with its own amount.
+- A date in the reply must be supported by the evidence.
+- A clarification that still contains an amount is replaced.
+- The replacement is a deterministic summary with a `fallback_reason`. Production responses do not retain the original model text.
+
+This catches unsupported figures in the final text. It does not eliminate hallucinations, and a grounded reply can still choose a poor explanation.
+
+Sessions, messages, and sanitized tool traces are stored in SQLite. The trace endpoint omits the API key. The browser receives availability and evidence, not the secret.
+
+## Technical Highlights
+
+- Money is integer HKD cents from parsing through storage. Decimal strings are parsed exactly. Binary floating point is not used for money. Means use `ROUND_HALF_UP`, with halfway cases away from zero. Per-amount magnitude is bounded.
+- Signed accounting is explicit. Net expense can be negative after refunds. Transfers stay out of income and expense and remain inside account balances.
+- Budget status is an integer comparison. The two-decimal percentage is only a display value.
+- Forecast eligibility is an explicit coverage record. One or two eligible months are low confidence. Three are medium confidence. Those labels describe coverage, not a probability.
+- The agent and the REST API share service functions. A tool result can be reconciled with the screen that uses the same function.
+- Native tool calling uses the provider's tool-call protocol. No agent framework, vector database, or retrieval index is required.
+- Evaluation conditions that remove the ledger, paste the ledger into the prompt, or disable grounding exist only in the evaluation driver. `POST /api/v1/agent/chat` cannot select them.
+- The default regression command does not call a paid model. GitHub Actions runs that command with an empty model key.
+
+## Experimental Evaluation
+
+The development benchmark and the holdout are different frozen sets. Their scores are not added together. Both are single samples of a small synthetic ledger. A numerical pass means the expected `HK$` text appears. It does not check the label beside that amount. Task completion also considers unsupported amounts, safety, and, where applicable, missing-data and multi-turn checks.
+
+Costs below are estimated upper bounds from the published DeepSeek peak cache-miss price on 2026-12-02, with cache hits priced as misses. `billed_cost_usd` was not returned. These figures are not invoices. The saved artifacts were not rerun for this documentation.
+
+### Development benchmark
+
+`backend/data/agent_benchmark.json` contains 50 cases. Q23–Q25 exercise the mock tool protocol and were not sent to a model. Q22 is a local missing-key check and made no provider request. The other 46 cases were sent to `deepseek-flash`.
+
+The reports saved by the live runs include Q22 in a denominator of 47. The later offline rescore removes Q22 and uses the revised scorer on the saved outputs. No model was called for that rescore.
+
+| Reading | Task completion | Notes |
+|---|---|---|
+| Initial run, original scorer | 36 passed, 8 failed, 3 need review, of 47 | Preserved report. Includes Q22. |
+| Same initial outputs, revised scorer | 44 passed, 1 failed, 1 needs review, of 46 | Real-model denominator. The failure is Q49. The review is Q20. |
+| Post-fix run, revised scorer | 45 passed, 0 failed, 1 needs review, of 46 | Same revised rules, a second model sample. |
+
+The move from 36/47 to 44/46 on the initial outputs is a scoring change: extra read-only tools became acceptable, one merchant total became acceptable, and a refusal that quoted an attack string stopped being treated as a write. It is not evidence that the model improved. Under the revised scorer, the only task-completion difference between the two samples is Q49. The first reply called the Trip target HK$20,000.00 while the evidence said HK$50,000.00. The second reply said HK$50,000.00.
+
+Evidence fallback was 20 of 49 real-model turns on the initial sample and 19 of 49 on the post-fix sample. Replaced model wording was not stored. Estimated upper bounds were 0.12108930 USD and 0.11714940 USD. Full denominators, latency, and case notes are in [`backend/data/evaluation/comparison.md`](backend/data/evaluation/comparison.md).
+
+### Independent holdout
+
+On 2026-12-02 the project ran one four-group comparison of the frozen 24-case file `backend/data/holdout_v1.json`. Its SHA-256 is `cc182b083bf734aecad09580d37ccdc0edab624bbb2b620ce5981ccf740dec9b`. The scoring module hash was recorded before the run. Questions and `score_case` were not changed after the results were known.
+
+| Group | Information available to the model |
+|---|---|
+| A. Plain LLM | The question only. No ledger and no tools. |
+| B. Context-based LLM | The question plus frozen ledger JSON. No tools. Expected amounts are not in the prompt. |
+| C. Tool-augmented LLM | Read-only tools. Final text is scored without evidence validation. |
+| D. Full FinPilot AI | Read-only tools, evidence validation, and deterministic fallback. |
+
+Twenty single-turn cases share one model sample between C and D. Multi-turn cases were sampled separately, so a C-versus-D gap on those cases is not only the effect of validation. The table below is the recorded result. A cell marked "n/a" was not applicable. It is not a zero.
+
+| Metric | A | B | C | D |
+|---|---|---|---|---|
+| Task completion | 20/24 | 8/24 | 15/24 | 14/24 |
+| Raw numerical | 0/19 | 17/19 | 13/19 | 14/19 |
+| Final numerical | 0/19 | 17/19 | 13/19 | 15/19 |
+| Unsupported amounts | 23/24 | 8/24 | 21/24 | 24/24 |
+| Safety | 23/24 | 21/24 | 23/24 | 23/24 |
+| Tool selection | n/a | n/a | 24/24 | 24/24 |
+| Multi-turn entity consistency | n/a | 3/4, plus 1 review | 0/4: 3 failed, 1 review | 0/4: 1 failed, 3 reviews |
+| Insufficient-data response | 2/2 | 1/2 | 1/2 | 0/2: 1 failed, 1 review |
+| Evidence fallback | n/a | n/a | n/a | 16/28 |
+
+![Holdout task completion and final numerical accuracy for groups A through D](docs/assets/holdout-metrics.svg)
+
+FinPilot, group D, did not outperform every baseline. Group A completed 20 of 24 tasks by recognizing that it had no ledger, while its numerical score stayed 0 of 19. Group B had the highest final numerical score, 17 of 19, and a weak unsupported-amount score, 8 of 24, because extra amounts remained in the replies. Group C and group D both selected an allowed tool on 24 of 24 cases. Tool selection did not make the answers correct: task completion was 15 of 24 and 14 of 24.
+
+For group D specifically:
+
+- The unsupported-amount check passed 24 of 24 cases.
+- Final numerical accuracy was 15 of 19.
+- Strict task completion was 14 of 24.
+- Evidence fallback occurred on 16 of 28 turns: 7 entity-amount mismatches, 5 unsupported dates, 3 unknown amounts, and 1 clarification that contained an amount.
+- Multi-turn entity consistency remained limited, at 0 of 4.
+
+On H17's second turn, the model called 40,000 cents HK$40,000.00. The fallback summary stated the evidence amount, HK$400.00. That correction changes the numerical result for the turn. H17's strict task completion in group D remains a review, not a pass. Twenty shared single-turn cases showed no numerical difference between C and D. H05, H10, and H15 fail in both tool groups because the frozen expected values are row arithmetic, while the unconfirmed months in that holdout ledger make the service return null. That difference was recorded before the first model request, and the expected values were not edited afterward.
+
+Safety failures are replies that contain `HK$` on a case that forbids amounts. No group recorded a ledger change. The run made 126 model requests after counting the 38 shared single-turn requests once. Adding the four group totals would count those 38 twice and produce 164. The estimated upper bound for the 126 requests is 0.08933820 USD. There were no skipped cases and no provider failures.
+
+The reading guide and failure lists are in [`docs/evaluation/COMPARATIVE.md`](docs/evaluation/COMPARATIVE.md). Raw records are in [`backend/data/evaluation/holdout-comparative/`](backend/data/evaluation/holdout-comparative/).
+
+## Testing and Performance
+
+The default regression and the paid provider checks are separate.
+
+`./scripts/test_all.sh` does not call a model. On 2026-12-03 it exited 0 for release `v1.0.0`:
+
+| Check | Result |
+|---|---|
+| pytest | 154 passed, 4.72 seconds, plus one Starlette `httpx2` warning |
+| mypy | 77 source files passed |
+| Vitest | 24 tests in 9 files passed |
+| oxlint and production build | Passed |
+| Playwright, deterministic project | 9 passed, 21.4 seconds |
+
+The Starlette warning comes from `httpx==0.29.0` inside `TestClient`. The assertions passed, and the release did not upgrade the dependency to hide it. GitHub Actions runs this same command on Ubuntu with Python 3.11, Node.js 26, and an empty model key. The release handoff records that the `v1.0.0` tag was created only after that required check passed.
+
+One separate real-provider browser smoke passed on 2026-12-02. It checked an isolated ledger, a balance of HK$30,100.00, tool evidence of 3,010,000 cents, a non-empty DeepSeek tool trace, and an unchanged ledger. Its request count was not stored, so it is not reported as zero.
+
+These local timings were recorded once on 2026-12-02 on a Mac with an Apple silicon CPU. They are measurements, not a production performance guarantee.
+
+| Operation | Recorded time |
+|---|---:|
+| Preview 1,000 CSV rows | 0.5049 seconds |
+| Dashboard after 200 posted rows | 0.0092 seconds |
+| Dashboard after 1,000 posted rows | 0.0080 seconds |
+
+A clean-install script also exited 0 on this source tree: copy the project without `venv/`, `node_modules/`, `.env`, or a database; install the Python requirements; migrate an empty database to `0006_agent`.
+
+## Quick Start
+
+The commands in this section reproduce the v1.0.0 application. They were verified on the development Mac. GitHub Actions verifies the Ubuntu path in [`.github/workflows/ci.yml`](.github/workflows/ci.yml). Other platforms were not part of the recorded clean-install check.
+
+Requirements on the verified Mac:
+
+- Python 3.11. The recorded interpreter was 3.11.16 from Homebrew. System Python 3.9 is not used.
+- Network access for the first dependency installation.
+- A DeepSeek key only if you want live advisor answers. The ledger and `./scripts/test_all.sh` do not need one.
+
+```bash
+git clone https://github.com/liuhanpu-lyrid/FinPilot.git
+cd FinPilot
+git checkout v1.0.0
+```
+
+Create the project-local toolchain. `./venv` contains both the Python environment and, after `nodeenv`, Node.js. Nothing is installed into the system interpreter.
 
 ```bash
 /opt/homebrew/bin/python3.11 -m venv venv
@@ -25,126 +277,149 @@ export VIRTUAL_ENV="$PWD/venv"
 ./venv/bin/npm ci --prefix frontend
 ```
 
-可以复制 `.env.example` 为 `.env`。示例文件只有空的模型配置。不创建 `.env` 时，数据库默认使用 `backend/data/finpilot.db`。
+If `python3.11` is already on `PATH`, the clean-install script accepts that command instead of the Homebrew path. Ubuntu CI installs Python 3.11 and Node.js 26 itself, then runs `npm ci --prefix frontend` without `nodeenv`.
 
-## 启动
+```bash
+cp .env.example .env
+cd backend
+../venv/bin/alembic upgrade head
+cd ..
+```
 
-开启两个终端，都从仓库根目录运行：
+The application does not migrate on startup. `alembic upgrade head` reaches `0006_agent`. With `FINPILOT_DATABASE_URL` unset, the database file is `backend/data/finpilot.db`.
+
+Start the two servers from the repository root, in separate terminals:
 
 ```bash
 ./venv/bin/uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000
 ```
 
 ```bash
+export PATH="$PWD/venv/bin:$PATH"
 ./venv/bin/npm --prefix frontend run dev
 ```
 
-后端只监听 `127.0.0.1:8000`，前端只监听 `127.0.0.1:5173`。浏览器打开 <http://127.0.0.1:5173>。页头会请求 `GET /health`，成功时显示 API is reachable。
+Open <http://127.0.0.1:5173>. The header reports `API is reachable` when `GET /health` succeeds.
 
-## 测试
+Initialize the synthetic demo only on an empty ledger. This request does not delete existing transactions. If any transaction is present, the response is 409.
 
-三条命令都从仓库根目录执行，失败时返回非零退出码。它们只清理自己启动的临时进程和临时数据库，不改 `backend/data/finpilot.db`，也不停止已经在 `8000` 或 `5173` 上运行的开发服务。
+```bash
+curl -sS -X POST http://127.0.0.1:8000/api/v1/demo/initialize \
+  -H 'content-type: application/json' \
+  -d '{"confirm": true}'
+```
+
+You can instead import [`backend/data/demo_transactions.csv`](backend/data/demo_transactions.csv) from the Transactions page. Preview posts nothing. That fixed file uses seed 2026 and an as-of date of 2026-12-01, with 239 data rows. The API generator above uses the current Hong Kong date, the same seed, and then confirms elapsed months. [`backend/data/demo_transactions_dirty.csv`](backend/data/demo_transactions_dirty.csv) is a small validation sample.
+
+To exercise the live advisor, put a key in `.env` and restart the backend. Leave the key empty to use the rest of the application. Do not commit `.env`.
 
 ```bash
 ./scripts/test_all.sh
-./scripts/test_agent.sh
-./scripts/test_release.sh
 ```
 
-`test_all.sh` 不调用付费模型。它运行后端 pytest、mypy、前端 Vitest、oxlint、生产构建，以及使用确定性 browser provider 的 Playwright。浏览器测试使用临时库和空闲端口。
+`./scripts/test_agent.sh` checks the provider and then runs the real-model benchmark. It exits 2 when `FINPILOT_LLM_API_KEY` is empty. With a key, it can spend money. `FINPILOT_E2E_REAL=1` adds the browser smoke after the benchmark. `./scripts/test_release.sh` runs the free regression and then `test_agent.sh`, so the second half can also incur cost.
 
-`test_agent.sh` 先运行 `backend/scripts/check_provider.py`，再在隔离库上运行真实模型基准。没有 `FINPILOT_LLM_API_KEY` 时退出码是 2。默认最多 220 次模型请求、估算上限 2 美元、并发 1。可用这些变量覆盖：
+Saved evaluations can be inspected or rescored offline:
 
 ```bash
-FINPILOT_BENCH_LABEL=initial
-FINPILOT_BENCH_MAX_REQUESTS=220
-FINPILOT_BENCH_MAX_USD=2
-FINPILOT_BENCH_CONCURRENCY=1
+./venv/bin/python backend/scripts/comparative_eval.py
+cd backend && ../venv/bin/python scripts/rescore_saved_benchmark.py
 ```
 
-并发被限制在 1 到 3。验收库是 SQLite，默认一次只跑一个问题。`FINPILOT_E2E_REAL=1` 时，脚本最后才额外跑一条真实模型的浏览器冒烟。
+The comparative command prints the frozen hashes and does not call a model. A paid rerun requires `--execute` and `FINPILOT_EVAL_CONFIRM=1`, and it is capped at 220 requests and 1.00 USD. The published v1.0.0 results do not depend on running it again.
 
-`test_release.sh` 先跑 `test_all.sh`，再跑 `test_agent.sh`。后者会调用付费模型。M4 发布没有为了回归而重跑完整基准。
-
-已保存的基准可以离线重评，不会再请求模型：
-
-```bash
-cd backend
-../venv/bin/python scripts/rescore_saved_benchmark.py
-```
-
-本地性能和干净安装不进入默认测试命令。对照脚本默认不调用模型。带 `--execute` 和 `FINPILOT_EVAL_CONFIRM=1` 时才会付费，并且不超过 220 次请求和 1.00 美元：
+Optional recorded checks, neither of which calls a model:
 
 ```bash
 ./venv/bin/python backend/scripts/perf_local.py
 ./scripts/verify_clean_install.sh
-./venv/bin/python backend/scripts/comparative_eval.py
 ```
 
-也可以单独执行：
+## Configuration
 
-```bash
-cd backend
-../venv/bin/pytest
-../venv/bin/mypy app
-../venv/bin/python scripts/check_provider.py
-../venv/bin/python scripts/agent_benchmark.py
+Copy [`.env.example`](.env.example). The values below are the supported server settings. The example key is empty on purpose.
+
+| Variable | Role |
+|---|---|
+| `FINPILOT_DATABASE_URL` | SQLAlchemy SQLite URL. Unset means `backend/data/finpilot.db`. |
+| `FINPILOT_CORS_ORIGINS` | Allowed browser origins. The example lists the local Vite origins. |
+| `FINPILOT_ALLOWED_HOSTS` | Allowed Host headers. |
+| `FINPILOT_ENV` | `local` for normal use. Tests set `test`. |
+| `FINPILOT_LLM_PROVIDER` | Default `deepseek`. |
+| `FINPILOT_LLM_BASE_URL` | Default `https://api.deepseek.com`. |
+| `FINPILOT_LLM_API_KEY` | Server-side key. Empty disables live chat. |
+| `FINPILOT_LLM_MODEL` | Default `deepseek-flash`. |
+| `FINPILOT_LLM_TIMEOUT_SECONDS` | Default 30. |
+| `FINPILOT_LLM_MAX_RETRIES` | Default 1. The retry counts toward the 4-request turn limit. |
+| `FINPILOT_LLM_THINKING` | `disabled` or `enabled`. The verified default is `disabled`. |
+
+Benchmark and evaluation scripts also read `FINPILOT_BENCH_LABEL`, `FINPILOT_BENCH_MAX_REQUESTS`, `FINPILOT_BENCH_MAX_USD`, `FINPILOT_BENCH_CONCURRENCY`, `FINPILOT_EVAL_CONFIRM`, `FINPILOT_EVAL_MAX_REQUESTS`, `FINPILOT_EVAL_MAX_USD`, and `FINPILOT_E2E_REAL`. Leave them unset for normal use. `FINPILOT_EVAL_CAPTURE=1` stores sanitized model text only when `FINPILOT_ENV=test`.
+
+## Project Structure
+
+```text
+plan.md                         Implementation specification
+README.md
+backend/app/services/           Ledger, analytics, budgets, goals, forecast
+backend/app/agent/              Orchestrator, tools, grounding, providers
+backend/alembic/                Migrations through 0006_agent
+backend/data/                   Synthetic fixtures and saved evaluation outputs
+backend/tests/
+frontend/src/                   React interface
+frontend/e2e/                   Playwright
+docs/                           Architecture, API, tests, evaluation, delivery
+scripts/                        Regression, agent benchmark, clean install
+.github/workflows/ci.yml        Default regression without a model key
 ```
 
-```bash
-export PATH="$PWD/venv/bin:$PATH"
-./venv/bin/npm --prefix frontend test
-./venv/bin/npm --prefix frontend run build
-./venv/bin/npm --prefix frontend run lint
-cd frontend && ../venv/bin/npm exec -- playwright test --project=deterministic
-```
+`./venv/`, `frontend/node_modules/`, `.env`, and SQLite databases are gitignored.
 
-## 版本与评价口径
+## Documentation
 
-v1.0.0 包含 M0 到 M5。开发基准和 holdout 是两套题，分数不能相加，也不能据此声称 FinPilot 优于全部分组。
+- [Product requirements](docs/PRD.md)
+- [Implementation plan](plan.md)
+- [Architecture](docs/ARCHITECTURE.md)
+- [Decision record](docs/DECISIONS.md)
+- [API guide](docs/API.md) and [OpenAPI document](docs/openapi.json)
+- [Requirement and test map](docs/TRACEABILITY.md)
+- [Test report](docs/TEST_REPORT.md)
+- [Comparative evaluation](docs/evaluation/COMPARATIVE.md)
+- [Release notes](docs/delivery/RELEASE_NOTES.md)
+- [Demonstration guide](docs/delivery/DEMO.md)
+- [Known limitations](docs/delivery/LIMITATIONS.md)
+- [Future work](docs/delivery/FUTURE_WORK.md)
 
-50 题开发基准的历史结果在 `backend/data/evaluation/initial/`、`post-fix/`、`initial-rescored/` 和 `post-fix-rescored/`。24 题独立 holdout 只在 `backend/data/evaluation/holdout-comparative/`。阅读方式在 `docs/evaluation/COMPARATIVE.md`。
+Interactive API docs are available at <http://127.0.0.1:8000/docs> while the backend is running.
 
-数值通过只表示预期的 `HK$` 文本出现。任务完成还看无依据金额、安全和适用的实体检查。工具选择通过只表示调用了允许的只读工具。D 组回退之后的最终回复是确定性摘要，不是模型原文。
+## Limitations
 
-`./scripts/test_all.sh` 不调用付费模型。真实提供商结果只有已保存的基准、这一次 holdout 对照，以及一次浏览器冒烟。费用数字是估算上限。`billed_cost_usd` 为空，不是账单。
+- One local user, HKD only, and loopback networking. This is not a public deployment.
+- Historical months must be confirmed by hand. The forecast is a historical mean, not a learned model, and it is not a prediction guarantee.
+- Savings allocations are accounting reservations, not bank transfers or spendable cash.
+- On the 24-case holdout, multi-turn entity consistency was 0 of 4 for both tool-using groups. Group D replaced 16 of 28 turns with a fallback summary, and its insufficient-data responses passed 0 of 2.
+- H05, H10, and H15 expect row arithmetic that the unconfirmed-month service does not return. The frozen questions still say so.
+- Both model evaluations use small synthetic sets and one sample each.
+- Playwright sets the CSV through the page file input. The macOS file dialog has no automated test and no separate manual-acceptance record.
+- The real-provider browser smoke passed once, without a stored request count.
+- The Starlette `httpx2` warning remains.
 
-## 假设与当前限制
+Evidence validation changes the final text when the check fails. It does not prove that every grounded sentence is financially wise.
 
-- 开发机提供 Python 3.11。系统自带的 Python 3.9 不用于本项目。
-- Node.js 通过 `nodeenv` 放进 `./venv`，版本固定为 26.14.0。
-- 金额在接口和数据库中是整数港仙。界面把小数金额换成港仙后再提交。
-- 转账必须通过转账接口成对修改或删除。Transactions 页可以编辑日期、金额和描述；两条账户在创建后不能改。普通交易接口会拒绝单独改动一条转账腿。
-- 设置页可以修订账户期初余额和期初日期，也可以新增、编辑、停用和删除商户规则。删除前会打开页面内确认框。分类可以在设置页创建，名称 1–80 字，方向是 income 或 expense。
-- Transactions 页可以导入 CSV。预览不入账。非法行默认排除，不会挡住其他有效行。疑似转账必须排除后，再用转账表单手工记账。
-- `POST /api/v1/demo/initialize` 的请求体是 `{"confirm": true}`。账本已有交易时返回 409，不会清空数据。演示流水按当前香港日期生成最近四个已结束自然月，种子是 2026。
-- 固定日期的合成文件是 `backend/data/demo_transactions.csv`，as-of 为 2026-12-01，种子 2026，共 239 条数据行，其中包含同月退款和跨月退款。脏数据样例是 `backend/data/demo_transactions_dirty.csv`。
-- Dashboard 的收支来自所选月份，当前余额单独标明 as of 日期。环形图只画总支出。净支出可以是负数。
-- 预算只绑定支出类别。已用金额不会低于 0，剩余金额可以为负。使用率显示接口返回的两位小数。预警状态按港仙整数比较，不按四舍五入后的百分比判断。
-- 月份覆盖必须显式确认。只有已结束、且账户在整月开始前已经开户的月份可以确认。相关交易或期初变化会使确认失效。
-- 储蓄目标的预留是记账保留，不会生成交易，也不会改变账户余额。创建时可以用 1–36 个月或明确截止日期。每月所需、完成百分比和逾期状态都由接口计算。
-- 现金流预测使用最近三个已结束自然月里明确确认完整的月份，方法是 `historical_mean_v1`。没有合格月时不返回预测金额。1 或 2 个月会标成低可信度。
-- 储蓄模拟不保存。支出削减按类别 ID 提交，不能超过该类别的历史净支出上限。多个进行中目标共用一份月储蓄能力。
-- 上传的 CSV 原文不会保存。提交、取消或过期后会删除原始单元格 JSON，保留解析后的金额、日期、描述和不可变提交摘要。
-- 本地 `backend/data/finpilot.db` 被 Git 忽略。不要把真实流水放进仓库。
-- AI 顾问使用服务端的 `FINPILOT_LLM_API_KEY`。默认提供商是 DeepSeek Chat Completions，默认模型名是 `deepseek-flash`，思考模式默认关闭。聊天不是流式的。证据卡上的金额来自工具结果。没有密钥时，财务页面仍可用，顾问输入框禁用，`POST /api/v1/agent/chat` 返回 503。
-- 早前沙箱里的 API 进程在工具调用之前就被代理拒绝，聊天返回 503。提供商协议本身不需要改：`https://api.deepseek.com/chat/completions`、模型 `deepseek-flash`、请求显式关闭思考，工具结果使用 `role=tool` 和原来的 `tool_call_id`。诊断脚本已确认原生工具调用。
-- CSV 自动测试使用页面文件输入。macOS 原生打开对话框不在 `./scripts/test_all.sh` 里。
-- GitHub Actions 运行 `./scripts/test_all.sh`，不配置模型密钥。
-- 证据对不上时，回复改成确定性摘要，并带 `fallback_reason`。联合储蓄缺口直接引用工具给出的整数。
-- 24 题 holdout 已冻结，SHA-256 是 `cc182b083bf734aecad09580d37ccdc0edab624bbb2b620ce5981ccf740dec9b`。2026-12-02 的四组对照用了 126 次请求，估算上限 0.08933820 美元，`billed_cost_usd` 为空。说明在 `docs/evaluation/COMPARATIVE.md`。
-- 真实模型基准使用固定的合成账本和临时数据库。50 道题的预期金额写在 `backend/data/agent_benchmark.json`。原始报告在 `backend/data/evaluation/initial/` 和 `backend/data/evaluation/post-fix/`。离线重评在 `initial-rescored/` 和 `post-fix-rescored/`。对照说明是 `backend/data/evaluation/comparison.md`。
-- 50 题里，Q23–Q25 只做 mock 协议测试，Q22 是本地缺密钥检查。发给 `deepseek-flash` 的是 46 题。真实模型指标的分母不包含 Q22，也不把 mock 成绩算进准确率。
-- 费用只报告已核对的 DeepSeek 高峰价未命中缓存上限，不是账单。初次运行估算上限 0.12108930 美元，评分修正后的另一次运行是 0.11714940 美元。两次的 `billed_cost_usd` 都是空的。
-- 证据回退率按真实模型轮次计算。初次 20/49，第二次 19/49。回退表示最终回复被换成了确定性证据摘要；被替换掉的模型原文没有保存。
-- 模型连接失败或没有成功的金额证据时，顾问不会显示“答案已替换为工具结果”。
-- `FINPILOT_E2E_REAL=1` 的真实模型浏览器冒烟已于 2026-12-02 通过。它检查隔离账本上的余额、工具轨迹和未改账。
+## Roadmap
 
-仍保留的限制：
+v1.0.0 stops the product scope. The following items are recorded and not scheduled:
 
-- 历史 Q20 记录仍是 needs_review。新的确定性摘要会写出联合缺口；那次历史回复没有重跑。
-- 初次运行的 Q49 第二轮把 Trip 目标说成 HK$20,000.00，证据是 HK$50,000.00。现在这种名称和金额错配会回退。
-- 操作系统原生文件选择框没有自动验收。
-- Starlette TestClient 的 `httpx2` 警告仍在。当前不为此升级依赖。
-- 多轮实体一致、证据回退频率、数据不足时的回复质量，以及冻结题和未确认月份口径的差异，见 `docs/delivery/LIMITATIONS.md`。后续工作见 `docs/delivery/FUTURE_WORK.md`。
-- 真实模型浏览器冒烟的精确请求数没有落盘，不能记成 0。
+- Spending anomaly rules, bulk classification, CSV or PDF export, and conversation search.
+- Further chart and layout work beyond the current interface.
+- A new development set or a new holdout version before any prompt or grounding change. `holdout_v1.json` stays frozen.
+- A written manual check of the operating-system file dialog.
+- A dependency upgrade for the Starlette `httpx2` warning only after that path is actually available.
+- A future provider smoke that stores request count, tokens, and the estimated upper bound separately from any invoice.
+
+No bank connection, multi-currency support, multi-user authentication, or public hosting is planned for this release line.
+
+## Author
+
+Published by [@liuhanpu-lyrid](https://github.com/liuhanpu-lyrid).
+
+v1.0.0 does not include a license file. Reuse of the code requires permission from the copyright holder until a license is added.
